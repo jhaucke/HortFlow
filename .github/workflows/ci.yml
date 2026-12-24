@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 env:
-  CI: 'true'
+  CI: "true"
 
 jobs:
   build:
@@ -30,13 +30,13 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: "25"
           cache: maven
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '>=24.12.0 <25'
+          node-version: ">=24.12.0 <25"
           cache: npm
           cache-dependency-path: src/main/webui/package-lock.json
 
