@@ -131,6 +131,20 @@ Quinoa includes the production build of the Vue frontend in the Quarkus applicat
 ./target/hortflow-1.0.0-SNAPSHOT-runner
 ```
 
+## Continuous Integration
+
+The workflow in `.github/workflows/ci.yml` runs for pushes to `main` and pull requests targeting `main`. GitHub Actions does not use the development container; it provisions Java 25 and a compatible Node.js 24 release explicitly.
+
+The workflow executes `./mvnw --batch-mode -DskipITs=true package`. The package step runs the backend unit tests; with `CI=true`, Quinoa also installs the frontend dependencies with `npm ci` and builds the production frontend. After packaging, the workflow runs the frontend type check, frontend unit tests, and read-only linters. Integration tests, native builds, and Docker images are not part of this workflow.
+
+After all checks pass, the complete `target/quarkus-app/` directory is stored as a GitHub Actions artifact for seven days. Download the artifact, extract its TAR.GZ archive, and start the application with Java 25:
+
+```bash
+java -jar quarkus-app/quarkus-run.jar
+```
+
+The JAR must remain together with the `app/`, `lib/`, and `quarkus/` directories; it is not a standalone fat JAR.
+
 ## Project structure
 
 ```text

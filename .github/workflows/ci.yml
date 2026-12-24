@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+env:
+  CI: 'true'
+
+jobs:
+  build:
+    name: Test and package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: '>=24.12.0 <25'
+          cache: npm
+          cache-dependency-path: src/main/webui/package-lock.json
+
+      - name: Test and package application
+        run: ./mvnw --batch-mode -DskipITs=true package
+
+      - name: Check frontend types
+        working-directory: src/main/webui
+        run: npm run type-check
+
+      - name: Run frontend unit tests
+        working-directory: src/main/webui
+        run: npm run test:unit -- --run
+
+      - name: Lint frontend without modifying files
+        working-directory: src/main/webui
+        run: |
+          npx --no-install oxlint .
+          npx --no-install eslint .
+
+      - name: Archive JVM application
+        run: tar -C target -czf target/hortflow-jvm.tar.gz quarkus-app
+
+      - name: Upload JVM application
+        uses: actions/upload-artifact@v7
+        with:
+          name: hortflow-jvm-${{ github.sha }}
+          path: target/hortflow-jvm.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
