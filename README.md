@@ -124,7 +124,7 @@ The backend tests cover creating, loading, and sorting notes as well as validati
 java -jar target/quarkus-app/quarkus-run.jar
 ```
 
-Quinoa includes the production build of the Vue frontend in the Quarkus application. To create a native build with GraalVM:
+Quinoa includes the production build of the Vue frontend in the Quarkus application. To create a native build with Mandrel or GraalVM:
 
 ```bash
 ./mvnw package -Dnative
@@ -135,7 +135,7 @@ Quinoa includes the production build of the Vue frontend in the Quarkus applicat
 
 The workflow in `.github/workflows/ci.yml` runs for pushes to `main` and pull requests targeting `main`. GitHub Actions does not use the development container; it provisions Java 25 and a compatible Node.js 24 release explicitly.
 
-The workflow executes `./mvnw --batch-mode -DskipITs=true package`. The package step runs the backend unit tests; with `CI=true`, Quinoa also installs the frontend dependencies with `npm ci` and builds the production frontend. After packaging, the workflow runs the frontend type check, frontend unit tests, and read-only linters. Integration tests, native builds, and Docker images are not part of this workflow.
+The workflow executes `./mvnw --batch-mode -DskipITs=true package`. The package step runs the backend unit tests; with `CI=true`, Quinoa also installs the frontend dependencies with `npm ci` and builds the production frontend. After packaging, the workflow runs the frontend type check, frontend unit tests, and read-only linters. Integration tests and Docker images are not part of this workflow.
 
 After all checks pass, the complete `target/quarkus-app/` directory is stored as a GitHub Actions artifact for seven days. Download the artifact, extract its TAR.GZ archive, and start the application with Java 25:
 
@@ -144,6 +144,14 @@ java -jar quarkus-app/quarkus-run.jar
 ```
 
 The JAR must remain together with the `app/`, `lib/`, and `quarkus/` directories; it is not a standalone fat JAR.
+
+### Windows executable
+
+Only a push to `main` triggers the additional `native-windows` job after the regular checks succeed. This job uses Mandrel 25 on `windows-2022`, builds a native x64 executable for broad CPU compatibility, and tests its health endpoint, Notes API, and frontend before uploading `hortflow-windows-x64.exe` as an artifact for seven days. Pull requests do not run this native build.
+
+Download the artifact, extract it if necessary, and start `hortflow-windows-x64.exe` by double-clicking it or from a terminal. The executable is a console application that starts the HortFlow web server; open <http://localhost:8080> in a browser and press `Ctrl+C` in its console to stop it. Notes are stored in the file-based H2 database under `data/` relative to the executable's working directory.
+
+The executable is not code-signed. Windows SmartScreen may therefore display a warning before it can be run.
 
 ## Project structure
 
