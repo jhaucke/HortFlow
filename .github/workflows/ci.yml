@@ -101,7 +101,7 @@ jobs:
           cache-dependency-path: src/main/webui/package-lock.json
 
       - name: Build Windows native executable
-        run: ./mvnw.cmd --batch-mode -Dnative -DskipTests -DskipITs=true -Dquarkus.native.march=compatibility package
+        run: ./mvnw.cmd --% --batch-mode -Dnative -DskipTests -DskipITs=true -Dquarkus.native.march=compatibility package
 
       - name: Prepare executable for download
         run: |
