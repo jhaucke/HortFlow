@@ -111,8 +111,7 @@ jobs:
           }
           Copy-Item -LiteralPath $source -Destination "target/hortflow-windows-x64.exe"
 
-      - name: Start Windows executable for smoke test
-        id: start-executable
+      - name: Test Windows executable
         run: |
           $env:QUARKUS_DATASOURCE_JDBC_URL = "jdbc:h2:mem:hortflow-windows-smoke;DB_CLOSE_DELAY=-1"
           $env:QUARKUS_HTTP_PORT = "18080"
@@ -121,42 +120,38 @@ jobs:
           $process = Start-Process -FilePath (Resolve-Path "target/hortflow-windows-x64.exe") `
             -WorkingDirectory (Get-Location) `
             -RedirectStandardOutput $stdoutLog -RedirectStandardError $stderrLog -PassThru
-          Set-Content -Path (Join-Path $env:RUNNER_TEMP "hortflow-windows-smoke.pid") -Value $process.Id
-          "process-id=$($process.Id)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      - name: Test Windows executable
-        env:
-          PROCESS_ID: ${{ steps.start-executable.outputs.process-id }}
-        run: |
-          $baseUrl = "http://127.0.0.1:18080"
-          $processId = $env:PROCESS_ID
-          $deadline = (Get-Date).AddMinutes(2)
-          do {
-            $process = Get-Process -Id $processId -ErrorAction SilentlyContinue
-            if ($null -eq $process -or $process.HasExited) {
-              throw "Windows executable exited before becoming healthy. Exit code: $($process.ExitCode)"
-            }
-            try {
-              $health = Invoke-RestMethod -Uri "$baseUrl/q/health/live" -TimeoutSec 5 -NoProxy
-              if ($health.status -eq "UP") {
-                break
+          try {
+            $baseUrl = "http://127.0.0.1:18080"
+            $deadline = (Get-Date).AddMinutes(2)
+            do {
+              if ($process.HasExited) {
+                throw "Windows executable exited before becoming healthy. Exit code: $($process.ExitCode)"
               }
-            } catch {
-              Write-Host "Health check not ready: $($_.Exception.Message)"
-            }
-            if ((Get-Date) -ge $deadline) {
-              throw "Windows executable did not become healthy within two minutes."
-            }
-            Start-Sleep -Seconds 2
-          } while ($true)
+              try {
+                $health = Invoke-RestMethod -Uri "$baseUrl/q/health/live" -TimeoutSec 5 -NoProxy
+                if ($health.status -eq "UP") {
+                  break
+                }
+              } catch {
+                Write-Host "Health check not ready: $($_.Exception.Message)"
+              }
+              if ((Get-Date) -ge $deadline) {
+                throw "Windows executable did not become healthy within two minutes."
+              }
+              Start-Sleep -Seconds 2
+            } while ($true)
 
-          $notes = Invoke-RestMethod -Uri "$baseUrl/api/notes" -TimeoutSec 10 -NoProxy
-          if ($null -ne $notes -and $notes.Count -ne 0) {
-            throw "Smoke-test database must initially be empty."
-          }
-          $frontend = Invoke-WebRequest -Uri "$baseUrl/" -TimeoutSec 10 -NoProxy
-          if ($frontend.StatusCode -ne 200 -or $frontend.Content -notmatch "<title>HortFlow</title>") {
-            throw "The packaged frontend was not served correctly."
+            $notes = Invoke-RestMethod -Uri "$baseUrl/api/notes" -TimeoutSec 10 -NoProxy
+            if ($null -ne $notes -and $notes.Count -ne 0) {
+              throw "Smoke-test database must initially be empty."
+            }
+            $frontend = Invoke-WebRequest -Uri "$baseUrl/" -TimeoutSec 10 -NoProxy
+            if ($frontend.StatusCode -ne 200 -or $frontend.Content -notmatch "<title>HortFlow</title>") {
+              throw "The packaged frontend was not served correctly."
+            }
+          } finally {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
           }
 
       - name: Upload Windows executable
@@ -168,18 +163,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Stop Windows executable and show smoke-test log on failure
-        if: always()
+      - name: Show smoke-test log on failure
+        if: failure()
         run: |
-          $pidFile = Join-Path $env:RUNNER_TEMP "hortflow-windows-smoke.pid"
-          if (Test-Path -LiteralPath $pidFile) {
-            $processId = Get-Content -LiteralPath $pidFile -Raw
-            Stop-Process -Id $processId -Force -ErrorAction SilentlyContinue
-          }
-          if ("${{ job.status }}" -ne "success") {
-            Get-ChildItem -Path $env:RUNNER_TEMP -Filter "hortflow-windows-smoke.*.log" -ErrorAction SilentlyContinue |
-              ForEach-Object {
-                Write-Host "--- $($_.Name) ---"
-                Get-Content -LiteralPath $_.FullName
-              }
-          }
+          Get-ChildItem -Path $env:RUNNER_TEMP -Filter "hortflow-windows-smoke.*.log" -ErrorAction SilentlyContinue |
+            ForEach-Object {
+              Write-Host "--- $($_.Name) ---"
+              Get-Content -LiteralPath $_.FullName
+            }
