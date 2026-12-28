@@ -7,23 +7,24 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
 import static io.restassured.RestAssured.given;
-import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
-import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @QuarkusTest
 class EmployeeResourceTest {
 
     @Test
     void shouldCreateTrimmedEmployee() {
-        given()
+        Response response = given()
                 .contentType(ContentType.JSON)
                 .body("""
                         {"firstName":"  Ada  ","lastName":"  Lovelace  "}
@@ -31,9 +32,27 @@ class EmployeeResourceTest {
                 .when().post("/api/employees")
                 .then()
                 .statusCode(201)
-                .header("Location", containsString("/api/employees/"))
-                .body("id", notNullValue())
                 .body("firstName", equalTo("Ada"))
+                .body("lastName", equalTo("Lovelace"))
+                .extract().response();
+
+        Number id = assertInstanceOf(Number.class, response.jsonPath().get("id"));
+        assertTrue(id.longValue() > 0);
+        assertEquals("/api/employees/" + id.longValue(),
+                URI.create(response.header("Location")).getPath());
+        assertEquals(Set.of("id", "firstName", "lastName"), response.jsonPath().getMap("$").keySet());
+    }
+
+    @Test
+    void shouldValidateNameLengthAfterTrimming() {
+        String firstName = "x".repeat(100);
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("firstName", "  " + firstName + "  ", "lastName", "Lovelace"))
+                .when().post("/api/employees")
+                .then()
+                .statusCode(201)
+                .body("firstName", equalTo(firstName))
                 .body("lastName", equalTo("Lovelace"));
     }
 

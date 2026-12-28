@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { createEmployee, listEmployees, type Employee } from '../services/employeeApi'
 
 const employees = ref<Employee[]>([])
@@ -9,12 +9,14 @@ const isLoading = ref(true)
 const isSaving = ref(false)
 const errorMessage = ref('')
 
-const canSave = computed(() => !isSaving.value)
+function compareNames(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0
+}
 
 function compareEmployees(left: Employee, right: Employee): number {
   return (
-    left.lastName.localeCompare(right.lastName) ||
-    left.firstName.localeCompare(right.firstName) ||
+    compareNames(left.lastName, right.lastName) ||
+    compareNames(left.firstName, right.firstName) ||
     left.id - right.id
   )
 }
@@ -24,7 +26,25 @@ async function loadEmployees(): Promise<void> {
   errorMessage.value = ''
 
   try {
-    employees.value = await listEmployees()
+    const loadedEmployees = await listEmployees()
+    const mergedEmployees = [...loadedEmployees]
+
+    for (const employee of employees.value) {
+      if (mergedEmployees.some((loaded) => loaded.id === employee.id)) {
+        continue
+      }
+
+      const insertionIndex = mergedEmployees.findIndex(
+        (loaded) => compareEmployees(employee, loaded) < 0,
+      )
+      if (insertionIndex === -1) {
+        mergedEmployees.push(employee)
+      } else {
+        mergedEmployees.splice(insertionIndex, 0, employee)
+      }
+    }
+
+    employees.value = mergedEmployees
   } catch {
     errorMessage.value = 'The employees could not be loaded.'
   } finally {
@@ -53,7 +73,10 @@ async function saveEmployee(): Promise<void> {
   isSaving.value = true
 
   try {
-    const employee = await createEmployee(trimmedFirstName, trimmedLastName)
+    const employee = await createEmployee({
+      firstName: trimmedFirstName,
+      lastName: trimmedLastName,
+    })
     employees.value = [...employees.value, employee].sort(compareEmployees)
     firstName.value = ''
     lastName.value = ''
@@ -84,7 +107,6 @@ onMounted(loadEmployees)
             id="first-name"
             v-model="firstName"
             type="text"
-            maxlength="100"
             autocomplete="given-name"
             required
           />
@@ -95,12 +117,11 @@ onMounted(loadEmployees)
             id="last-name"
             v-model="lastName"
             type="text"
-            maxlength="100"
             autocomplete="family-name"
             required
           />
         </div>
-        <button type="submit" :disabled="!canSave">
+        <button type="submit" :disabled="isSaving">
           {{ isSaving ? 'Adding …' : 'Add employee' }}
         </button>
       </form>

@@ -30,8 +30,8 @@ public class EmployeeResource {
     @Transactional
     public Response create(@Valid CreateEmployeeRequest request) {
         Employee employee = new Employee();
-        employee.firstName = request.firstName().trim();
-        employee.lastName = request.lastName().trim();
+        employee.firstName = request.firstName();
+        employee.lastName = request.lastName();
         employee.persist();
 
         return Response.created(URI.create("/api/employees/" + employee.id))
@@ -42,5 +42,10 @@ public class EmployeeResource {
     public record CreateEmployeeRequest(
             @NotBlank @Size(max = 100) String firstName,
             @NotBlank @Size(max = 100) String lastName) {
+
+        public CreateEmployeeRequest {
+            firstName = firstName == null ? null : firstName.trim();
+            lastName = lastName == null ? null : lastName.trim();
+        }
     }
 }

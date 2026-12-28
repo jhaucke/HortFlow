@@ -4,32 +4,31 @@ export interface Employee {
   lastName: string
 }
 
+export type EmployeeName = Pick<Employee, 'firstName' | 'lastName'>
+
 const employeesUrl = '/api/employees'
 
-async function readResponse(response: Response): Promise<Employee | Employee[]> {
+async function readResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     throw new Error(`Request failed (${response.status})`)
   }
 
-  return response.json()
+  return response.json() as Promise<T>
 }
 
 export async function listEmployees(): Promise<Employee[]> {
   const response = await fetch(employeesUrl)
-  return (await readResponse(response)) as Employee[]
+  return readResponse<Employee[]>(response)
 }
 
-export async function createEmployee(
-  firstName: string,
-  lastName: string,
-): Promise<Employee> {
+export async function createEmployee(name: EmployeeName): Promise<Employee> {
   const response = await fetch(employeesUrl, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ firstName, lastName }),
+    body: JSON.stringify(name),
   })
 
-  return (await readResponse(response)) as Employee
+  return readResponse<Employee>(response)
 }

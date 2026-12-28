@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import HomeView from '../HomeView.vue'
 
 const existingEmployees = [
-  { id: 1, firstName: 'Ada', lastName: 'Lovelace' },
   { id: 2, firstName: 'Grace', lastName: 'Hopper' },
+  { id: 1, firstName: 'Ada', lastName: 'Lovelace' },
 ]
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -28,9 +28,10 @@ describe('HomeView', () => {
     await flushPromises()
 
     expect(fetch).toHaveBeenCalledWith('/api/employees')
-    expect(wrapper.text()).toContain('Ada Lovelace')
-    expect(wrapper.text()).toContain('Grace Hopper')
-    expect(wrapper.findAll('.employee-card')).toHaveLength(2)
+    expect(wrapper.findAll('.employee-card').map((employee) => employee.text())).toEqual([
+      'Grace Hopper',
+      'Ada Lovelace',
+    ])
   })
 
   it('creates an employee, clears the form, and inserts it alphabetically', async () => {
@@ -59,6 +60,31 @@ describe('HomeView', () => {
     ])
     expect((wrapper.get('#first-name').element as HTMLInputElement).value).toBe('')
     expect((wrapper.get('#last-name').element as HTMLInputElement).value).toBe('')
+  })
+
+  it('keeps a created employee when the initial load finishes afterward', async () => {
+    let resolveInitialLoad: ((response: Response) => void) | undefined
+    const createdEmployee = { id: 3, firstName: 'Alan', lastName: 'Turing' }
+    vi.mocked(fetch)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveInitialLoad = resolve
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse(createdEmployee, 201))
+
+    const wrapper = mount(HomeView)
+    await wrapper.get('#first-name').setValue('Alan')
+    await wrapper.get('#last-name').setValue('Turing')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    resolveInitialLoad?.(jsonResponse(existingEmployees))
+    await flushPromises()
+
+    expect(wrapper.findAll('.employee-card').map((employee) => employee.text())).toContain(
+      'Alan Turing',
+    )
   })
 
   it('shows loading feedback while employees are being loaded', async () => {
