@@ -1,54 +1,28 @@
-# webui
+# HortFlow web UI
 
-This template should help get you started developing with Vue 3 in Vite.
+The Vue 3 and TypeScript frontend provides Employee administration at `/`. A Roster Coordinator can add an Employee with a first and last name and see the persistent Employee list ordered by last name, first name, and ID.
 
-## Recommended IDE Setup
+The page includes loading, empty, validation, and request-error feedback. Successful creation clears the form and inserts the new Employee into the displayed list without a reload. Editing and deletion are not part of this slice.
 
-[VS Code](https://code.visualstudio.com/) + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
+## Development
 
-## Recommended Browser Setup
+The recommended workflow is `./mvnw quarkus:dev` from the project root. Quinoa starts this Vite frontend and serves it with the Quarkus API at <http://localhost:8080>.
 
-- Chromium-based browsers (Chrome, Edge, Brave, etc.):
-  - [Vue.js devtools](https://chromewebstore.google.com/detail/vuejs-devtools/nhdogjmejiglipccpnnnanhbledajbpd)
-  - [Turn on Custom Object Formatter in Chrome DevTools](http://bit.ly/object-formatters)
-- Firefox:
-  - [Vue.js devtools](https://addons.mozilla.org/en-US/firefox/addon/vue-js-devtools/)
-  - [Turn on Custom Object Formatter in Firefox DevTools](https://fxdx.dev/firefox-devtools-custom-object-formatters/)
-
-## Type Support for `.vue` Imports in TS
-
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) to make the TypeScript language service aware of `.vue` types.
-
-## Customize configuration
-
-See [Vite Configuration Reference](https://vite.dev/config/).
-
-## Project Setup
+Install dependencies and run frontend checks from this directory:
 
 ```sh
 npm install
-```
-
-### Compile and Hot-Reload for Development
-
-```sh
-npm run dev
-```
-
-### Type-Check, Compile and Minify for Production
-
-```sh
-npm run build
-```
-
-### Run Unit Tests with [Vitest](https://vitest.dev/)
-
-```sh
-npm run test:unit
-```
-
-### Lint with [ESLint](https://eslint.org/)
-
-```sh
+npm run type-check
+npm run test:unit -- --run
 npm run lint
 ```
+
+`npm run dev` starts Vite alone on port 5173 without the Quarkus API. Do not add an `/api` proxy to the shared Quinoa Vite configuration: Quinoa uses that same server, so proxying back to port 8080 would create a request loop.
+
+## Project structure
+
+- `src/services/employeeApi.ts`: typed HTTP access to `/api/employees`
+- `src/views/HomeView.vue`: Employee add form and list
+- `src/views/__tests__/HomeView.spec.ts`: component tests with the browser `fetch` boundary stubbed
+- `src/App.vue` and `src/router/`: shared application shell
+- `src/assets/`: global styles and design tokens

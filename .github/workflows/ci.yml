@@ -142,8 +142,8 @@ jobs:
               Start-Sleep -Seconds 2
             } while ($true)
 
-            $notes = Invoke-RestMethod -Uri "$baseUrl/api/notes" -TimeoutSec 10 -NoProxy
-            if ($null -ne $notes -and $notes.Count -ne 0) {
+            $employees = Invoke-RestMethod -Uri "$baseUrl/api/employees" -TimeoutSec 10 -NoProxy
+            if ($null -ne $employees -and $employees.Count -ne 0) {
               throw "Smoke-test database must initially be empty."
             }
             $frontend = Invoke-WebRequest -Uri "$baseUrl/" -TimeoutSec 10 -NoProxy

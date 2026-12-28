@@ -1,6 +1,6 @@
 # HortFlow
 
-HortFlow is a small full-stack application for after-school care staff planning. The current version provides a technical proof of concept: notes can be entered through a Vue user interface, saved through a Quarkus REST API, and loaded again from an H2 database after a restart.
+HortFlow is a small full-stack application for after-school care staff planning. A Roster Coordinator can add an Employee with a first and last name through the Vue user interface and see the Employee in a persistent list ordered by last name, first name, and ID. Employees are saved through a Quarkus REST API in an H2 database and remain available after a restart.
 
 ## Technology stack
 
@@ -33,70 +33,71 @@ Useful addresses in development mode:
 | Address                               | Purpose                 |
 | ------------------------------------- | ----------------------- |
 | <http://localhost:8080>               | HortFlow user interface |
-| <http://localhost:8080/api/notes>     | Notes REST API          |
+| <http://localhost:8080/api/employees> | Employees REST API      |
 | <http://localhost:8080/q/dev/>        | Quarkus Dev UI          |
 | <http://localhost:8080/q/swagger-ui/> | Swagger UI / OpenAPI    |
 | <http://localhost:8080/q/health/live> | Liveness check          |
 
 To stop the application, enter `q` in the Quarkus terminal or press `Ctrl+C`.
 
-## Proof-of-concept features
+## Employee administration
 
 The home page contains:
 
 - the **HortFlow** heading,
-- a single-line input field and a **Save** button,
-- a list of all saved notes with timestamps, newest first,
-- loading, empty, and error states.
+- first-name and last-name fields and an **Add employee** button,
+- a list of all Employees ordered by last name, first name, then ID,
+- loading, empty, validation, and request-error feedback.
 
-When the page is opened or reloaded, the frontend calls `GET /api/notes`. Saving a note uses `POST /api/notes`. The data remains in the local H2 file and is still available after restarting Quarkus.
+When the page is opened or reloaded, the frontend calls `GET /api/employees`. Adding an Employee uses `POST /api/employees`, clears the form, and immediately inserts the Employee into the correct alphabetical position. The data remains in the local H2 file and is still available after restarting Quarkus.
 
-Editing or deleting notes, user management, and the actual staff-planning domain are not included yet.
+Both names are required, trimmed, and limited to 100 characters. Employees with identical names are allowed. Editing, deletion, authentication, and roster planning are not included in this slice.
 
 ## REST API
 
-### Load saved notes
+### List Employees
 
 ```bash
-curl http://localhost:8080/api/notes
+curl http://localhost:8080/api/employees
 ```
 
-The response is a JSON array sorted in descending order by `createdAt` and `id`.
+The response is a JSON array sorted ascending by `lastName`, `firstName`, and `id`.
 
 ```json
 [
   {
     "id": 1,
-    "text": "First note",
-    "createdAt": "2026-12-23T10:15:21.482010Z"
+    "firstName": "Ada",
+    "lastName": "Lovelace"
   }
 ]
 ```
 
-### Save a note
+### Add an Employee
 
 ```bash
-curl -X POST http://localhost:8080/api/notes \
+curl -X POST http://localhost:8080/api/employees \
   -H 'Content-Type: application/json' \
-  -d '{"text":"First note"}'
+  -d '{"firstName":"Ada","lastName":"Lovelace"}'
 ```
 
-On success, the server responds with **201 Created**, a `Location` header, and the created note. The text is trimmed; blank notes and notes longer than 1000 characters are rejected with **400 Bad Request**.
+On success, the server responds with **201 Created**, a `Location` header containing `/api/employees/{id}`, and the created Employee. Both names are trimmed. Blank or missing names and names longer than 100 characters are rejected with **400 Bad Request**.
 
 ## Database and Flyway
 
 The configuration is located in `src/main/resources/application.properties`:
 
 - Development and production profiles: `jdbc:h2:file:./data/hortflow`
-- Test profile: in-memory H2 (`jdbc:h2:mem:hortflow-test`)
+- Backend test profile: in-memory H2 (`jdbc:h2:mem:hortflow-test`)
+- Packaged integration tests: explicitly overridden in-memory H2 (`jdbc:h2:mem:hortflow-it`)
 - Flyway runs migrations at startup.
 - Hibernate does not modify the schema itself; schema changes are managed through Flyway.
 
-The initial table is created by `src/main/resources/db/migration/V1__create_note_table.sql`. Add new versioned migrations under `src/main/resources/db/migration/` for further schema changes; do not modify migrations that have already been applied.
+`V1__create_note_table.sql` is the preserved initial migration. `V2__replace_notes_with_employees.sql` removes that proof-of-concept table and creates the Employee table. Add new versioned migrations under `src/main/resources/db/migration/` for further schema changes; do not modify migrations that have already been applied or manually delete local H2 files.
 
 The local database is stored under `data/` and excluded from commits through `.gitignore`. While Quarkus is running, the H2 file is exclusively locked. Stop the application before accessing it directly with an external H2 tool.
 
-The current local credentials (`sa`/`sa`) are intended only for this technical proof of concept. Replace them with an externally managed, securely configured data source before production use.
+The current local credentials (`sa`/`sa`) are intended only for local development. Replace them with an externally managed, securely configured data source before production use.
 
 ## Tests and checks
 
@@ -115,7 +116,13 @@ npm run test:unit -- --run
 npm run lint
 ```
 
-The backend tests cover creating, loading, and sorting notes as well as validation. The frontend tests cover initial loading, saving, and handling blank input, among other behavior.
+The backend HTTP tests cover Employee creation, trimming, persistence, deterministic ordering, duplicate names, and validation. The frontend component tests cover initial loading, creation, form clearing, alphabetical insertion, validation, and loading/empty/error states. Packaged integration tests reuse the HTTP coverage with an explicitly isolated in-memory database.
+
+Run the packaged integration tests explicitly with:
+
+```bash
+./mvnw verify -DskipITs=false
+```
 
 ## Packaging and running
 
@@ -147,9 +154,9 @@ The JAR must remain together with the `app/`, `lib/`, and `quarkus/` directories
 
 ### Windows executable
 
-Only a push to `main` triggers the additional `native-windows` job after the regular checks succeed. This job uses Mandrel 25 on `windows-2022`, builds a native x64 executable for broad CPU compatibility, and tests its health endpoint, Notes API, and frontend before uploading `hortflow-windows-x64.exe` as an artifact for seven days. Pull requests do not run this native build.
+Only a push to `main` triggers the additional `native-windows` job after the regular checks succeed. This job uses Mandrel 25 on `windows-2022`, builds a native x64 executable for broad CPU compatibility, and tests its health endpoint, Employees API, and frontend before uploading `hortflow-windows-x64.exe` as an artifact for seven days. Pull requests do not run this native build.
 
-Download the artifact, extract it if necessary, and start `hortflow-windows-x64.exe` by double-clicking it or from a terminal. The executable is a console application that starts the HortFlow web server; open <http://localhost:8080> in a browser and press `Ctrl+C` in its console to stop it. Notes are stored in the file-based H2 database under `data/` relative to the executable's working directory.
+Download the artifact, extract it if necessary, and start `hortflow-windows-x64.exe` by double-clicking it or from a terminal. The executable is a console application that starts the HortFlow web server; open <http://localhost:8080> in a browser and press `Ctrl+C` in its console to stop it. Employees are stored in the file-based H2 database under `data/` relative to the executable's working directory.
 
 The executable is not code-signed. Windows SmartScreen may therefore display a warning before it can be run.
 
@@ -157,8 +164,8 @@ The executable is not code-signed. Windows SmartScreen may therefore display a w
 
 ```text
 src/main/java/com/github/jhaucke/
-├── Note.java              # JPA/Panache entity
-├── NoteResource.java      # REST endpoints /api/notes
+├── Employee.java          # JPA/Panache entity
+├── EmployeeResource.java  # REST endpoints /api/employees
 └── MyLivenessCheck.java   # Health liveness check
 
 src/main/resources/
@@ -168,13 +175,13 @@ src/main/resources/
 src/main/webui/src/
 ├── App.vue                # SPA shell
 ├── router/                # Vue Router
-├── services/noteApi.ts    # HTTP access to the Notes API
-├── views/HomeView.vue     # Note input and display
+├── services/employeeApi.ts # HTTP access to the Employees API
+├── views/HomeView.vue     # Employee add form and list
 └── assets/                # Global styles and design tokens
 
 src/test/java/com/github/jhaucke/
-├── NoteResourceTest.java  # REST and persistence tests
-└── NoteResourceIT.java    # Integration test for the packaged artifact
+├── EmployeeResourceTest.java # REST and persistence tests
+└── EmployeeResourceIT.java   # Integration test for the packaged artifact
 ```
 
 ## Developing the frontend without Quarkus

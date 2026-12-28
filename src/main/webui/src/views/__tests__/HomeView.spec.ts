@@ -1,19 +1,10 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import HomeView from '../HomeView.vue'
-import type { Note } from '../../services/noteApi'
 
-const existingNotes: Note[] = [
-  {
-    id: 2,
-    text: 'Newer saved note',
-    createdAt: '2026-12-23T10:00:00Z',
-  },
-  {
-    id: 1,
-    text: 'Older saved note',
-    createdAt: '2026-12-22T10:00:00Z',
-  },
+const existingEmployees = [
+  { id: 1, firstName: 'Ada', lastName: 'Lovelace' },
+  { id: 2, firstName: 'Grace', lastName: 'Hopper' },
 ]
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -25,80 +16,134 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 describe('HomeView', () => {
   beforeEach(() => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(existingNotes)))
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(existingEmployees)))
   })
 
   afterEach(() => {
     vi.unstubAllGlobals()
   })
 
-  it('renders the HortFlow heading, input and save button', async () => {
+  it('loads and displays employees when mounted', async () => {
     const wrapper = mount(HomeView)
     await flushPromises()
 
-    expect(wrapper.get('h1').text()).toBe('HortFlow')
-    expect(wrapper.find('input#note-text').exists()).toBe(true)
-    expect(wrapper.get('button[type="submit"]').text()).toBe('Save')
+    expect(fetch).toHaveBeenCalledWith('/api/employees')
+    expect(wrapper.text()).toContain('Ada Lovelace')
+    expect(wrapper.text()).toContain('Grace Hopper')
+    expect(wrapper.findAll('.employee-card')).toHaveLength(2)
   })
 
-  it('loads and displays notes when mounted', async () => {
-    const wrapper = mount(HomeView)
-    await flushPromises()
-
-    expect(fetch).toHaveBeenCalledWith('/api/notes')
-    expect(wrapper.text()).toContain('Newer saved note')
-    expect(wrapper.text()).toContain('Older saved note')
-    expect(wrapper.findAll('.note-card')).toHaveLength(2)
-  })
-
-  it('creates a note and displays it at the top of the list', async () => {
-    const createdNote: Note = {
-      id: 3,
-      text: 'Freshly saved',
-      createdAt: '2026-12-23T11:00:00Z',
-    }
+  it('creates an employee, clears the form, and inserts it alphabetically', async () => {
+    const createdEmployee = { id: 3, firstName: 'Alan', lastName: 'Turing' }
     vi.mocked(fetch)
-      .mockResolvedValueOnce(jsonResponse(existingNotes))
-      .mockResolvedValueOnce(jsonResponse(createdNote, 201))
+      .mockResolvedValueOnce(jsonResponse(existingEmployees))
+      .mockResolvedValueOnce(jsonResponse(createdEmployee, 201))
 
     const wrapper = mount(HomeView)
     await flushPromises()
 
-    await wrapper.get('input#note-text').setValue('Freshly saved')
+    await wrapper.get('#first-name').setValue('  Alan  ')
+    await wrapper.get('#last-name').setValue('  Turing  ')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
-    expect(fetch).toHaveBeenLastCalledWith('/api/notes', {
+    expect(fetch).toHaveBeenLastCalledWith('/api/employees', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: 'Freshly saved' }),
+      body: JSON.stringify({ firstName: 'Alan', lastName: 'Turing' }),
     })
-    expect(wrapper.get('.note-card').text()).toContain('Freshly saved')
-    expect((wrapper.get('input#note-text').element as HTMLInputElement).value).toBe('')
+    expect(wrapper.findAll('.employee-card').map((employee) => employee.text())).toEqual([
+      'Grace Hopper',
+      'Ada Lovelace',
+      'Alan Turing',
+    ])
+    expect((wrapper.get('#first-name').element as HTMLInputElement).value).toBe('')
+    expect((wrapper.get('#last-name').element as HTMLInputElement).value).toBe('')
   })
 
-  it('does not send a request for blank text', async () => {
+  it('shows loading feedback while employees are being loaded', async () => {
+    let resolveRequest: ((response: Response) => void) | undefined
+    vi.mocked(fetch).mockReturnValue(
+      new Promise((resolve) => {
+        resolveRequest = resolve
+      }),
+    )
+
+    const wrapper = mount(HomeView)
+
+    expect(wrapper.text()).toContain('Loading employees …')
+
+    resolveRequest?.(jsonResponse([]))
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Loading employees …')
+  })
+
+  it('shows an empty state when there are no employees', async () => {
+    vi.mocked(fetch).mockResolvedValue(jsonResponse([]))
+
+    const wrapper = mount(HomeView)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('No employees added yet.')
+    expect(wrapper.find('.employee-list').exists()).toBe(false)
+  })
+
+  it('shows validation feedback and does not send blank names', async () => {
     const wrapper = mount(HomeView)
     await flushPromises()
     vi.mocked(fetch).mockClear()
 
-    await wrapper.get('input#note-text').setValue('   ')
-
-    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('#first-name').setValue('   ')
+    await wrapper.get('#last-name').setValue('Lovelace')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
+    expect(wrapper.get('[role="alert"]').text()).toBe('First and last name are required.')
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('shows an error when notes cannot be loaded', async () => {
+  it('shows validation feedback and does not send overlong names', async () => {
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    vi.mocked(fetch).mockClear()
+
+    await wrapper.get('#first-name').setValue('x'.repeat(101))
+    await wrapper.get('#last-name').setValue('Lovelace')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      'First and last name must be at most 100 characters.',
+    )
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('shows an error when employees cannot be loaded', async () => {
     vi.mocked(fetch).mockResolvedValue(jsonResponse({ message: 'error' }, 500))
 
     const wrapper = mount(HomeView)
     await flushPromises()
 
-    expect(wrapper.get('[role="alert"]').text()).toBe(
-      'The saved notes could not be loaded.',
-    )
+    expect(wrapper.get('[role="alert"]').text()).toBe('The employees could not be loaded.')
+    expect(wrapper.text()).not.toContain('No employees added yet.')
+  })
+
+  it('shows an error and preserves the list and form when creation fails', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(existingEmployees))
+      .mockResolvedValueOnce(jsonResponse({ message: 'error' }, 500))
+
+    const wrapper = mount(HomeView)
+    await flushPromises()
+
+    await wrapper.get('#first-name').setValue('Alan')
+    await wrapper.get('#last-name').setValue('Turing')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('The employee could not be saved.')
+    expect(wrapper.findAll('.employee-card')).toHaveLength(2)
+    expect((wrapper.get('#first-name').element as HTMLInputElement).value).toBe('Alan')
+    expect((wrapper.get('#last-name').element as HTMLInputElement).value).toBe('Turing')
   })
 })

@@ -1,106 +1,127 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { createNote, listNotes, type Note } from '../services/noteApi'
+import { createEmployee, listEmployees, type Employee } from '../services/employeeApi'
 
-const notes = ref<Note[]>([])
-const newText = ref('')
+const employees = ref<Employee[]>([])
+const firstName = ref('')
+const lastName = ref('')
 const isLoading = ref(true)
 const isSaving = ref(false)
 const errorMessage = ref('')
 
-const canSave = computed(() => newText.value.trim().length > 0 && !isSaving.value)
+const canSave = computed(() => !isSaving.value)
 
-const dateFormatter = new Intl.DateTimeFormat('en', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-})
-
-function formatDate(value: string): string {
-  return dateFormatter.format(new Date(value))
+function compareEmployees(left: Employee, right: Employee): number {
+  return (
+    left.lastName.localeCompare(right.lastName) ||
+    left.firstName.localeCompare(right.firstName) ||
+    left.id - right.id
+  )
 }
 
-async function loadNotes(): Promise<void> {
+async function loadEmployees(): Promise<void> {
   isLoading.value = true
   errorMessage.value = ''
 
   try {
-    notes.value = await listNotes()
+    employees.value = await listEmployees()
   } catch {
-    errorMessage.value = 'The saved notes could not be loaded.'
+    errorMessage.value = 'The employees could not be loaded.'
   } finally {
     isLoading.value = false
   }
 }
 
-async function saveNote(): Promise<void> {
-  const text = newText.value.trim()
+async function saveEmployee(): Promise<void> {
+  const trimmedFirstName = firstName.value.trim()
+  const trimmedLastName = lastName.value.trim()
 
-  if (!text || isSaving.value) {
+  if (isSaving.value) {
+    return
+  }
+
+  errorMessage.value = ''
+  if (!trimmedFirstName || !trimmedLastName) {
+    errorMessage.value = 'First and last name are required.'
+    return
+  }
+  if (trimmedFirstName.length > 100 || trimmedLastName.length > 100) {
+    errorMessage.value = 'First and last name must be at most 100 characters.'
     return
   }
 
   isSaving.value = true
-  errorMessage.value = ''
 
   try {
-    const note = await createNote(text)
-    notes.value.unshift(note)
-    newText.value = ''
+    const employee = await createEmployee(trimmedFirstName, trimmedLastName)
+    employees.value = [...employees.value, employee].sort(compareEmployees)
+    firstName.value = ''
+    lastName.value = ''
   } catch {
-    errorMessage.value = 'The note could not be saved.'
+    errorMessage.value = 'The employee could not be saved.'
   } finally {
     isSaving.value = false
   }
 }
 
-onMounted(loadNotes)
+onMounted(loadEmployees)
 </script>
 
 <template>
   <main class="home">
     <section class="hero" aria-labelledby="page-title">
-      <p class="eyebrow">Technical proof of concept</p>
+      <p class="eyebrow">Employee administration</p>
       <h1 id="page-title">HortFlow</h1>
-      <p class="intro">Create notes, store them in H2, and find them again the next time you load the page.</p>
+      <p class="intro">Maintain the people available for after-school care roster planning.</p>
     </section>
 
-    <section class="note-form" aria-labelledby="new-note-title">
-      <h2 id="new-note-title">Save a new note</h2>
-      <form @submit.prevent="saveNote">
-        <label class="sr-only" for="note-text">Note</label>
-        <input
-          id="note-text"
-          v-model="newText"
-          type="text"
-          maxlength="1000"
-          placeholder="What's on your mind?"
-          autocomplete="off"
-        />
+    <section class="employee-form" aria-labelledby="new-employee-title">
+      <h2 id="new-employee-title">Add an employee</h2>
+      <form novalidate @submit.prevent="saveEmployee">
+        <div class="name-field">
+          <label for="first-name">First name</label>
+          <input
+            id="first-name"
+            v-model="firstName"
+            type="text"
+            maxlength="100"
+            autocomplete="given-name"
+            required
+          />
+        </div>
+        <div class="name-field">
+          <label for="last-name">Last name</label>
+          <input
+            id="last-name"
+            v-model="lastName"
+            type="text"
+            maxlength="100"
+            autocomplete="family-name"
+            required
+          />
+        </div>
         <button type="submit" :disabled="!canSave">
-          {{ isSaving ? 'Saving …' : 'Save' }}
+          {{ isSaving ? 'Adding …' : 'Add employee' }}
         </button>
       </form>
     </section>
 
     <p v-if="errorMessage" class="error" role="alert">{{ errorMessage }}</p>
 
-    <section class="notes" aria-labelledby="saved-notes-title" aria-live="polite">
-      <div class="notes-heading">
-        <h2 id="saved-notes-title">Saved notes</h2>
-        <span v-if="!isLoading" class="count">{{ notes.length }}</span>
+    <section class="employees" aria-labelledby="employees-title" aria-live="polite">
+      <div class="employees-heading">
+        <h2 id="employees-title">Employees</h2>
+        <span v-if="!isLoading" class="count">{{ employees.length }}</span>
       </div>
 
-      <p v-if="isLoading" class="empty-state">Loading notes …</p>
-      <p v-else-if="notes.length === 0 && !errorMessage" class="empty-state">
-        No notes saved yet.
+      <p v-if="isLoading" class="empty-state">Loading employees …</p>
+      <p v-else-if="employees.length === 0 && !errorMessage" class="empty-state">
+        No employees added yet.
       </p>
 
-      <ul v-else class="note-list">
-        <li v-for="note in notes" :key="note.id" class="note-card">
-          <p class="note-text">{{ note.text }}</p>
-          <time class="note-date" :datetime="note.createdAt">
-            {{ formatDate(note.createdAt) }}
-          </time>
+      <ul v-else-if="employees.length > 0" class="employee-list">
+        <li v-for="employee in employees" :key="employee.id" class="employee-card">
+          {{ employee.firstName }} {{ employee.lastName }}
         </li>
       </ul>
     </section>
@@ -141,8 +162,8 @@ h1 {
   font-size: 1.05rem;
 }
 
-.note-form,
-.notes {
+.employee-form,
+.employees {
   padding: 1.5rem;
   border: 1px solid var(--color-border);
   border-radius: 16px;
@@ -150,7 +171,7 @@ h1 {
   box-shadow: 0 8px 30px var(--color-shadow);
 }
 
-.notes {
+.employees {
   margin-top: 1.25rem;
 }
 
@@ -161,14 +182,27 @@ h2 {
 }
 
 form {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
   gap: 0.75rem;
   margin-top: 1rem;
 }
 
+.name-field {
+  display: grid;
+  gap: 0.35rem;
+}
+
+label {
+  color: var(--color-heading);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
 input {
+  width: 100%;
   min-width: 0;
-  flex: 1;
   padding: 0.8rem 1rem;
   border: 1px solid var(--color-border);
   border-radius: 10px;
@@ -210,7 +244,7 @@ button:disabled {
   color: var(--color-error);
 }
 
-.notes-heading {
+.employees-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -233,7 +267,7 @@ button:disabled {
   color: var(--color-text-muted);
 }
 
-.note-list {
+.employee-list {
   display: grid;
   gap: 0.75rem;
   margin-top: 1.25rem;
@@ -241,40 +275,16 @@ button:disabled {
   list-style: none;
 }
 
-.note-card {
+.employee-card {
   padding: 1rem;
   border: 1px solid var(--color-border);
   border-radius: 12px;
   background: var(--color-background);
 }
 
-.note-text {
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
-.note-date {
-  display: block;
-  margin-top: 0.5rem;
-  color: var(--color-text-muted);
-  font-size: 0.8rem;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-@media (max-width: 560px) {
+@media (max-width: 650px) {
   form {
-    flex-direction: column;
+    grid-template-columns: 1fr;
   }
 
   button {
