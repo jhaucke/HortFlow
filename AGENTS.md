@@ -46,3 +46,17 @@ npm run lint
 ```
 
 For an end-to-end check, start `./mvnw quarkus:dev` and verify the UI and API at `http://localhost:8080`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs are tracked in GitHub Issues for `jhaucke/HortFlow`; external PRs are not a triage request surface. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five canonical triage roles use the labels `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, and `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout: a root `GLOSSARY.md` and ADRs under `docs/adr/`. See `docs/agents/domain.md`.
