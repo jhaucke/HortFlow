@@ -1,10 +1,8 @@
 {
   "name": "HortFlow DevContainer",
-
   // Ubuntu 26.04 LTS (Resolute) – Microsoft dev container base image
   // Ships with git, zsh, sudo and a non-root "vscode" user
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu26.04",
-
   "features": {
     // Java 25 LTS via Mandrel (Quarkus' recommended native-image distribution)
     // Includes JDK + native-image; Maven is installed alongside via SDKMAN
@@ -22,6 +20,8 @@
     "ghcr.io/devcontainers/features/python:1": {
       "version": "latest"
     },
+    // GitHub CLI (gh) for repository and pull request workflows
+    "ghcr.io/devcontainers/features/github-cli:1": {},
     // Native toolchain required by native-image + SQLite CLI for inspecting the DB
     "ghcr.io/devcontainers-extra/features/apt-packages:1": {
       "packages": "build-essential,zlib1g-dev,libfreetype6-dev,sqlite3"
@@ -30,39 +30,42 @@
     // (e.g. for container-based native builds or Dev Services)
     "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
   },
-
   // native-image is memory hungry – give the container enough RAM
-  "runArgs": ["--memory=8g"],
-
+  "runArgs": [
+    "--memory=8g"
+  ],
   "containerEnv": {
     // Limit Maven's own heap so native-image gets the remaining memory
     "MAVEN_OPTS": "-Xmx2g"
   },
-
   // Persist Maven and npm caches across container rebuilds
   "mounts": [
     "source=devcontainer-m2,target=/home/vscode/.m2,type=volume",
     "source=devcontainer-npm,target=/home/vscode/.npm,type=volume"
   ],
-
-  "forwardPorts": [8080, 5173],
+  "forwardPorts": [
+    8080,
+    5173
+  ],
   "portsAttributes": {
-    "8080": { "label": "Quarkus (backend + bundled frontend)" },
-    "5173": { "label": "Vite dev server" }
+    "8080": {
+      "label": "Quarkus (backend + bundled frontend)"
+    },
+    "5173": {
+      "label": "Vite dev server"
+    }
   },
-
   // Fix volume ownership, route xdg-open to VS Code's $BROWSER (resolved at call time), install Quarkus CLI via SDKMAN, print tool versions
   "postCreateCommand": "bash -lc 'sudo chown -R vscode:vscode ~/.m2 ~/.npm; printf \"#!/bin/sh\\nexec \\\"\\$BROWSER\\\" \\\"\\$@\\\"\\n\" | sudo tee /usr/local/bin/xdg-open >/dev/null && sudo chmod +x /usr/local/bin/xdg-open; source /usr/local/sdkman/bin/sdkman-init.sh && sdk install quarkus && java -version && native-image --version && mvn -v && node -v && python3 --version && sqlite3 --version'",
-
   "customizations": {
     "vscode": {
       "extensions": [
-        "vscjava.vscode-java-pack",     // Java language support, debugger, Maven
-        "redhat.vscode-quarkus",        // Quarkus tooling
-        "Vue.volar",                    // Vue 3 language support
-        "dbaeumer.vscode-eslint",       // Linting
-        "esbenp.prettier-vscode",       // Formatting
-        "qwtel.sqlite-viewer",          // Browse SQLite files
+        "vscjava.vscode-java-pack", // Java language support, debugger, Maven
+        "redhat.vscode-quarkus", // Quarkus tooling
+        "Vue.volar", // Vue 3 language support
+        "dbaeumer.vscode-eslint", // Linting
+        "esbenp.prettier-vscode", // Formatting
+        "qwtel.sqlite-viewer", // Browse SQLite files
         "EditorConfig.EditorConfig",
         "Mammouth.mammouthai"
       ],
@@ -74,6 +77,5 @@
       }
     }
   },
-
   "remoteUser": "vscode"
 }
