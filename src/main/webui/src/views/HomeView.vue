@@ -21,30 +21,32 @@ function compareEmployees(left: Employee, right: Employee): number {
   )
 }
 
+function insertEmployee(employee: Employee): void {
+  if (employees.value.some((existing) => existing.id === employee.id)) {
+    return
+  }
+
+  const insertionIndex = employees.value.findIndex(
+    (existing) => compareEmployees(employee, existing) < 0,
+  )
+  if (insertionIndex === -1) {
+    employees.value.push(employee)
+  } else {
+    employees.value.splice(insertionIndex, 0, employee)
+  }
+}
+
 async function loadEmployees(): Promise<void> {
   isLoading.value = true
   errorMessage.value = ''
 
   try {
     const loadedEmployees = await listEmployees()
-    const mergedEmployees = [...loadedEmployees]
-
-    for (const employee of employees.value) {
-      if (mergedEmployees.some((loaded) => loaded.id === employee.id)) {
-        continue
-      }
-
-      const insertionIndex = mergedEmployees.findIndex(
-        (loaded) => compareEmployees(employee, loaded) < 0,
-      )
-      if (insertionIndex === -1) {
-        mergedEmployees.push(employee)
-      } else {
-        mergedEmployees.splice(insertionIndex, 0, employee)
-      }
+    const displayedEmployees = employees.value
+    employees.value = [...loadedEmployees]
+    for (const employee of displayedEmployees) {
+      insertEmployee(employee)
     }
-
-    employees.value = mergedEmployees
   } catch {
     errorMessage.value = 'The employees could not be loaded.'
   } finally {
@@ -77,7 +79,7 @@ async function saveEmployee(): Promise<void> {
       firstName: trimmedFirstName,
       lastName: trimmedLastName,
     })
-    employees.value = [...employees.value, employee].sort(compareEmployees)
+    insertEmployee(employee)
     firstName.value = ''
     lastName.value = ''
   } catch {
@@ -135,12 +137,14 @@ onMounted(loadEmployees)
         <span v-if="!isLoading" class="count">{{ employees.length }}</span>
       </div>
 
-      <p v-if="isLoading" class="empty-state">Loading employees …</p>
+      <p v-if="isLoading && employees.length === 0" class="empty-state">
+        Loading employees …
+      </p>
       <p v-else-if="employees.length === 0 && !errorMessage" class="empty-state">
         No employees added yet.
       </p>
 
-      <ul v-else-if="employees.length > 0" class="employee-list">
+      <ul v-if="employees.length > 0" class="employee-list">
         <li v-for="employee in employees" :key="employee.id" class="employee-card">
           {{ employee.firstName }} {{ employee.lastName }}
         </li>

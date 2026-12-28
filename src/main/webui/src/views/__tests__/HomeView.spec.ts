@@ -3,8 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import HomeView from '../HomeView.vue'
 
 const existingEmployees = [
-  { id: 2, firstName: 'Grace', lastName: 'Hopper' },
   { id: 1, firstName: 'Ada', lastName: 'Lovelace' },
+  { id: 2, firstName: 'Grace', lastName: 'Hopper' },
 ]
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -29,13 +29,27 @@ describe('HomeView', () => {
 
     expect(fetch).toHaveBeenCalledWith('/api/employees')
     expect(wrapper.findAll('.employee-card').map((employee) => employee.text())).toEqual([
+      'Ada Lovelace',
+      'Grace Hopper',
+    ])
+  })
+
+  it('preserves the order returned by the employees API', async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      jsonResponse([existingEmployees[1], existingEmployees[0]]),
+    )
+
+    const wrapper = mount(HomeView)
+    await flushPromises()
+
+    expect(wrapper.findAll('.employee-card').map((employee) => employee.text())).toEqual([
       'Grace Hopper',
       'Ada Lovelace',
     ])
   })
 
   it('creates an employee, clears the form, and inserts it alphabetically', async () => {
-    const createdEmployee = { id: 3, firstName: 'Alan', lastName: 'Turing' }
+    const createdEmployee = { id: 3, firstName: 'Alan', lastName: 'Hopper' }
     vi.mocked(fetch)
       .mockResolvedValueOnce(jsonResponse(existingEmployees))
       .mockResolvedValueOnce(jsonResponse(createdEmployee, 201))
@@ -44,27 +58,27 @@ describe('HomeView', () => {
     await flushPromises()
 
     await wrapper.get('#first-name').setValue('  Alan  ')
-    await wrapper.get('#last-name').setValue('  Turing  ')
+    await wrapper.get('#last-name').setValue('  Hopper  ')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
     expect(fetch).toHaveBeenLastCalledWith('/api/employees', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ firstName: 'Alan', lastName: 'Turing' }),
+      body: JSON.stringify({ firstName: 'Alan', lastName: 'Hopper' }),
     })
     expect(wrapper.findAll('.employee-card').map((employee) => employee.text())).toEqual([
-      'Grace Hopper',
+      'Alan Hopper',
       'Ada Lovelace',
-      'Alan Turing',
+      'Grace Hopper',
     ])
     expect((wrapper.get('#first-name').element as HTMLInputElement).value).toBe('')
     expect((wrapper.get('#last-name').element as HTMLInputElement).value).toBe('')
   })
 
-  it('keeps a created employee when the initial load finishes afterward', async () => {
+  it('keeps a created employee visible and ordered when the initial load finishes afterward', async () => {
     let resolveInitialLoad: ((response: Response) => void) | undefined
-    const createdEmployee = { id: 3, firstName: 'Alan', lastName: 'Turing' }
+    const createdEmployee = { id: 3, firstName: 'Alan', lastName: 'Hopper' }
     vi.mocked(fetch)
       .mockReturnValueOnce(
         new Promise((resolve) => {
@@ -75,16 +89,57 @@ describe('HomeView', () => {
 
     const wrapper = mount(HomeView)
     await wrapper.get('#first-name').setValue('Alan')
-    await wrapper.get('#last-name').setValue('Turing')
+    await wrapper.get('#last-name').setValue('Hopper')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
+
+    expect(wrapper.findAll('.employee-card').map((employee) => employee.text())).toEqual([
+      'Alan Hopper',
+    ])
 
     resolveInitialLoad?.(jsonResponse(existingEmployees))
     await flushPromises()
 
-    expect(wrapper.findAll('.employee-card').map((employee) => employee.text())).toContain(
-      'Alan Turing',
+    expect(wrapper.findAll('.employee-card').map((employee) => employee.text())).toEqual([
+      'Alan Hopper',
+      'Ada Lovelace',
+      'Grace Hopper',
+    ])
+  })
+
+  it('does not duplicate an employee returned by both initial load and creation', async () => {
+    const createdEmployee = { id: 3, firstName: 'Alan', lastName: 'Hopper' }
+    let resolveInitialLoad: ((response: Response) => void) | undefined
+    let resolveCreation: ((response: Response) => void) | undefined
+    vi.mocked(fetch)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveInitialLoad = resolve
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveCreation = resolve
+        }),
+      )
+
+    const wrapper = mount(HomeView)
+    await wrapper.get('#first-name').setValue('Alan')
+    await wrapper.get('#last-name').setValue('Hopper')
+    await wrapper.get('form').trigger('submit')
+
+    resolveInitialLoad?.(
+      jsonResponse([createdEmployee, existingEmployees[1], existingEmployees[0]]),
     )
+    await flushPromises()
+    resolveCreation?.(jsonResponse(createdEmployee, 201))
+    await flushPromises()
+
+    expect(wrapper.findAll('.employee-card').map((employee) => employee.text())).toEqual([
+      'Alan Hopper',
+      'Grace Hopper',
+      'Ada Lovelace',
+    ])
   })
 
   it('shows loading feedback while employees are being loaded', async () => {
