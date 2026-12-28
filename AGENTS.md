@@ -1,10 +1,10 @@
-# HortFlow — Copilot Instructions
+# HortFlow — Agent Instructions
 
 ## Language and scope
 
 - Write code, comments, tests, UI text, and documentation in **English**.
 - Keep changes small and focused on the requested task.
-- Preserve existing patterns; do not introduce new frameworks or abstractions without a clear need.
+- Preserve existing patterns; introduce new frameworks or abstractions only when clearly needed.
 
 ## Project layout
 

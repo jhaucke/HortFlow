@@ -18,6 +18,10 @@
     "ghcr.io/devcontainers/features/node:2.1.2": {
       "version": "26"
     },
+    // Latest stable Python release
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "latest"
+    },
     // Native toolchain required by native-image + SQLite CLI for inspecting the DB
     "ghcr.io/devcontainers-extra/features/apt-packages:1": {
       "packages": "build-essential,zlib1g-dev,libfreetype6-dev,sqlite3"
@@ -48,7 +52,7 @@
   },
 
   // Fix volume ownership, route xdg-open to VS Code's $BROWSER (resolved at call time), install Quarkus CLI via SDKMAN, print tool versions
-  "postCreateCommand": "bash -lc 'sudo chown -R vscode:vscode ~/.m2 ~/.npm; printf \"#!/bin/sh\\nexec \\\"\\$BROWSER\\\" \\\"\\$@\\\"\\n\" | sudo tee /usr/local/bin/xdg-open >/dev/null && sudo chmod +x /usr/local/bin/xdg-open; source /usr/local/sdkman/bin/sdkman-init.sh && sdk install quarkus && java -version && native-image --version && mvn -v && node -v && sqlite3 --version'",
+  "postCreateCommand": "bash -lc 'sudo chown -R vscode:vscode ~/.m2 ~/.npm; printf \"#!/bin/sh\\nexec \\\"\\$BROWSER\\\" \\\"\\$@\\\"\\n\" | sudo tee /usr/local/bin/xdg-open >/dev/null && sudo chmod +x /usr/local/bin/xdg-open; source /usr/local/sdkman/bin/sdkman-init.sh && sdk install quarkus && java -version && native-image --version && mvn -v && node -v && python3 --version && sqlite3 --version'",
 
   "customizations": {
     "vscode": {
