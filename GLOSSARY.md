@@ -12,6 +12,10 @@ _Avoid_: Staff member, user account
 An **Employee** responsible for maintaining the **Employee** records used for staff planning and for creating rosters. This is a responsibility, not a separate kind of person or a currently implemented access-control role.
 _Avoid_: Roster Creator, administrator
 
+**Monthly Working-Time Target**:
+The agreed number of hours per week for an **Employee** in a specific calendar month, identified by year and month. It is a planning input, not a record of hours actually worked, an availability statement, or a **Roster**.
+_Avoid_: Monthly hours, monthly working hours, monthly roster, schedule
+
 **Roster**:
 The planned assignment of **Employees** to work. Roster creation and shift assignment are not part of the current Employee-administration use case.
 _Avoid_: Schedule, shift plan

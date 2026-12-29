@@ -115,7 +115,7 @@ The configuration is located in `src/main/resources/application.properties`:
 - Flyway runs migrations at startup.
 - Hibernate does not modify the schema itself; schema changes are managed through Flyway.
 
-`V1__create_note_table.sql` is the preserved initial migration. `V2__replace_notes_with_employees.sql` removes that proof-of-concept table and creates the Employee table. Add new versioned migrations under `src/main/resources/db/migration/` for further schema changes; do not modify migrations that have already been applied or manually delete local H2 files.
+`V1__create_employee_table.sql` is the initial migration and creates the Employee table. Add new versioned migrations under `src/main/resources/db/migration/` for further schema changes; do not modify migrations that have already been applied or manually delete local H2 files.
 
 The local database is stored under `data/` and excluded from commits through `.gitignore`. While Quarkus is running, the H2 file is exclusively locked. Stop the application before accessing it directly with an external H2 tool.
 
