@@ -44,6 +44,28 @@ class EmployeeResourceTest {
     }
 
     @Test
+    void shouldUpdateTrimmedEmployee() {
+        long id = createEmployee("Ada", "Lovelace");
+
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("firstName", "  Grace  ", "lastName", "  Hopper  "))
+                .when().put("/api/employees/{id}", id)
+                .then()
+                .statusCode(200)
+                .body("id", equalTo((int) id))
+                .body("firstName", equalTo("Grace"))
+                .body("lastName", equalTo("Hopper"));
+
+        given()
+                .when().get("/api/employees")
+                .then()
+                .statusCode(200)
+                .body("find { it.id == " + id + " }.firstName", equalTo("Grace"))
+                .body("find { it.id == " + id + " }.lastName", equalTo("Hopper"));
+    }
+
+    @Test
     void shouldValidateNameLengthAfterTrimming() {
         String firstName = "x".repeat(100);
         given()
@@ -82,6 +104,16 @@ class EmployeeResourceTest {
         assertEquals(Set.of("id", "firstName", "lastName"), createdEmployees.getFirst().keySet());
     }
 
+    @Test
+    void shouldReturnNotFoundWhenUpdatingUnknownEmployee() {
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("firstName", "Grace", "lastName", "Hopper"))
+                .when().put("/api/employees/{id}", Long.MAX_VALUE)
+                .then()
+                .statusCode(404);
+    }
+
     @ParameterizedTest
     @MethodSource("invalidEmployeeRequests")
     void shouldRejectInvalidNames(String requestBody) {
@@ -91,6 +123,26 @@ class EmployeeResourceTest {
                 .when().post("/api/employees")
                 .then()
                 .statusCode(400);
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidEmployeeRequests")
+    void shouldRejectInvalidNamesWhenUpdatingWithoutChangingEmployee(String requestBody) {
+        long id = createEmployee("Ada", "Lovelace");
+
+        given()
+                .contentType(ContentType.JSON)
+                .body(requestBody)
+                .when().put("/api/employees/{id}", id)
+                .then()
+                .statusCode(400);
+
+        given()
+                .when().get("/api/employees")
+                .then()
+                .statusCode(200)
+                .body("find { it.id == " + id + " }.firstName", equalTo("Ada"))
+                .body("find { it.id == " + id + " }.lastName", equalTo("Lovelace"));
     }
 
     static Stream<String> invalidEmployeeRequests() {

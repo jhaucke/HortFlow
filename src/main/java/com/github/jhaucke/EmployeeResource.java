@@ -7,8 +7,11 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
@@ -37,6 +40,19 @@ public class EmployeeResource {
         return Response.created(URI.create("/api/employees/" + employee.id))
                 .entity(employee)
                 .build();
+    }
+
+    @PUT
+    @Path("/{id}")
+    @Transactional
+    public Employee update(@PathParam("id") long id, @Valid CreateEmployeeRequest request) {
+        Employee employee = Employee.findById(id);
+        if (employee == null) {
+            throw new NotFoundException();
+        }
+        employee.firstName = request.firstName();
+        employee.lastName = request.lastName();
+        return employee;
     }
 
     public record CreateEmployeeRequest(

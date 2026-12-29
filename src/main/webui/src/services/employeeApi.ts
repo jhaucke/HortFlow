@@ -32,3 +32,15 @@ export async function createEmployee(name: EmployeeName): Promise<Employee> {
 
   return readResponse<Employee>(response)
 }
+
+export async function updateEmployee(id: number, name: EmployeeName): Promise<Employee> {
+  const response = await fetch(`${employeesUrl}/${id}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(name),
+  })
+
+  return readResponse<Employee>(response)
+}

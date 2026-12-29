@@ -1,13 +1,33 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { createEmployee, listEmployees, type Employee } from '../services/employeeApi'
+import {
+  createEmployee,
+  listEmployees,
+  updateEmployee,
+  type Employee,
+} from '../services/employeeApi'
 
 const employees = ref<Employee[]>([])
 const firstName = ref('')
 const lastName = ref('')
+const editingEmployeeId = ref<number | null>(null)
 const isLoading = ref(true)
 const isSaving = ref(false)
 const errorMessage = ref('')
+
+function editEmployee(employee: Employee): void {
+  editingEmployeeId.value = employee.id
+  firstName.value = employee.firstName
+  lastName.value = employee.lastName
+  errorMessage.value = ''
+}
+
+function cancelEdit(): void {
+  editingEmployeeId.value = null
+  firstName.value = ''
+  lastName.value = ''
+  errorMessage.value = ''
+}
 
 function compareNames(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0
@@ -22,10 +42,6 @@ function compareEmployees(left: Employee, right: Employee): number {
 }
 
 function insertEmployee(employee: Employee): void {
-  if (employees.value.some((existing) => existing.id === employee.id)) {
-    return
-  }
-
   const insertionIndex = employees.value.findIndex(
     (existing) => compareEmployees(employee, existing) < 0,
   )
@@ -36,16 +52,26 @@ function insertEmployee(employee: Employee): void {
   }
 }
 
+function replaceEmployee(employee: Employee): void {
+  const existingIndex = employees.value.findIndex((existing) => existing.id === employee.id)
+  if (existingIndex !== -1) {
+    employees.value.splice(existingIndex, 1)
+  }
+  insertEmployee(employee)
+}
+
 async function loadEmployees(): Promise<void> {
   isLoading.value = true
   errorMessage.value = ''
 
   try {
     const loadedEmployees = await listEmployees()
-    const displayedEmployees = employees.value
+    const displayedEmployees = new Map(
+      employees.value.map((employee) => [employee.id, employee]),
+    )
     employees.value = [...loadedEmployees]
-    for (const employee of displayedEmployees) {
-      insertEmployee(employee)
+    for (const employee of displayedEmployees.values()) {
+      replaceEmployee(employee)
     }
   } catch {
     errorMessage.value = 'The employees could not be loaded.'
@@ -75,13 +101,13 @@ async function saveEmployee(): Promise<void> {
   isSaving.value = true
 
   try {
-    const employee = await createEmployee({
-      firstName: trimmedFirstName,
-      lastName: trimmedLastName,
-    })
-    insertEmployee(employee)
-    firstName.value = ''
-    lastName.value = ''
+    const name = { firstName: trimmedFirstName, lastName: trimmedLastName }
+    const employee =
+      editingEmployeeId.value === null
+        ? await createEmployee(name)
+        : await updateEmployee(editingEmployeeId.value, name)
+    replaceEmployee(employee)
+    cancelEdit()
   } catch {
     errorMessage.value = 'The employee could not be saved.'
   } finally {
@@ -100,8 +126,10 @@ onMounted(loadEmployees)
       <p class="intro">Maintain the people available for after-school care roster planning.</p>
     </section>
 
-    <section class="employee-form" aria-labelledby="new-employee-title">
-      <h2 id="new-employee-title">Add an employee</h2>
+    <section class="employee-form" aria-labelledby="employee-form-title">
+      <h2 id="employee-form-title">
+        {{ editingEmployeeId === null ? 'Add an employee' : 'Edit employee' }}
+      </h2>
       <form novalidate @submit.prevent="saveEmployee">
         <div class="name-field">
           <label for="first-name">First name</label>
@@ -124,7 +152,24 @@ onMounted(loadEmployees)
           />
         </div>
         <button type="submit" :disabled="isSaving">
-          {{ isSaving ? 'Adding …' : 'Add employee' }}
+          {{
+            isSaving
+              ? editingEmployeeId === null
+                ? 'Adding …'
+                : 'Saving …'
+              : editingEmployeeId === null
+                ? 'Add employee'
+                : 'Save changes'
+          }}
+        </button>
+        <button
+          v-if="editingEmployeeId !== null"
+          type="button"
+          class="cancel-edit"
+          :disabled="isSaving"
+          @click="cancelEdit"
+        >
+          Cancel
         </button>
       </form>
     </section>
@@ -146,7 +191,10 @@ onMounted(loadEmployees)
 
       <ul v-if="employees.length > 0" class="employee-list">
         <li v-for="employee in employees" :key="employee.id" class="employee-card">
-          {{ employee.firstName }} {{ employee.lastName }}
+          <span class="employee-name">{{ employee.firstName }} {{ employee.lastName }}</span>
+          <button type="button" class="edit-employee" @click="editEmployee(employee)">
+            Edit
+          </button>
         </li>
       </ul>
     </section>
@@ -208,7 +256,7 @@ h2 {
 
 form {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto auto;
   align-items: end;
   gap: 0.75rem;
   margin-top: 1rem;
@@ -301,10 +349,19 @@ button:disabled {
 }
 
 .employee-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   padding: 1rem;
   border: 1px solid var(--color-border);
   border-radius: 12px;
   background: var(--color-background);
+}
+
+.cancel-edit {
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
 }
 
 @media (max-width: 650px) {
