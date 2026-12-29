@@ -89,7 +89,7 @@ describe('HomeView', () => {
     await wrapper.findAll('.delete-employee')[0]!.trigger('click')
 
     expect(wrapper.get('[role="alertdialog"]').text()).toContain(
-      'Permanently delete Ada Lovelace?',
+      'Permanently delete Ada Lovelace (Employee ID: 1)?',
     )
     expect(fetch).toHaveBeenCalledTimes(1)
 
@@ -101,6 +101,22 @@ describe('HomeView', () => {
       'Grace Hopper',
     ])
     expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('identifies the selected employee by ID when names are identical', async () => {
+    const duplicateNames = [
+      { id: 1, firstName: 'Ada', lastName: 'Lovelace' },
+      { id: 2, firstName: 'Ada', lastName: 'Lovelace' },
+    ]
+    vi.mocked(fetch).mockResolvedValue(jsonResponse(duplicateNames))
+
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    await wrapper.findAll('.delete-employee')[1]!.trigger('click')
+
+    expect(wrapper.get('[role="alertdialog"]').text()).toContain(
+      'Permanently delete Ada Lovelace (Employee ID: 2)?',
+    )
   })
 
   it('deletes the confirmed employee and removes them from the displayed list', async () => {
@@ -194,6 +210,34 @@ describe('HomeView', () => {
     await flushPromises()
   })
 
+  it('keeps the pending deletion target when another Delete action is selected', async () => {
+    let resolveDeletion: ((response: Response) => void) | undefined
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(existingEmployees))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveDeletion = resolve
+        }),
+      )
+
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    await wrapper.findAll('.delete-employee')[0]!.trigger('click')
+    await wrapper.get('.confirm-delete').trigger('click')
+    await wrapper.findAll('.delete-employee')[1]!.trigger('click')
+
+    expect(wrapper.get('[role="alertdialog"]').text()).toContain('Employee ID: 1')
+    expect(wrapper.get('[role="alertdialog"]').text()).not.toContain('Employee ID: 2')
+
+    resolveDeletion?.(new Response(null, { status: 204 }))
+    await flushPromises()
+
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+    expect(wrapper.findAll('.employee-name').map((employee) => employee.text())).toEqual([
+      'Grace Hopper',
+    ])
+  })
+
   it('does not restore a deleted employee when an earlier edit finishes afterward', async () => {
     let resolveUpdate: ((response: Response) => void) | undefined
     vi.mocked(fetch)
@@ -219,6 +263,44 @@ describe('HomeView', () => {
 
     expect(wrapper.findAll('.employee-name').map((employee) => employee.text())).toEqual([
       'Grace Hopper',
+    ])
+  })
+
+  it('preserves a deletion failure when an earlier save finishes afterward', async () => {
+    let resolveUpdate: ((response: Response) => void) | undefined
+    let rejectDeletion: ((error: Error) => void) | undefined
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(existingEmployees))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveUpdate = resolve
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((_, reject) => {
+          rejectDeletion = reject
+        }),
+      )
+
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    await wrapper.findAll('.edit-employee')[1]!.trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await wrapper.findAll('.delete-employee')[0]!.trigger('click')
+    await wrapper.get('.confirm-delete').trigger('click')
+    expect(fetch).toHaveBeenCalledTimes(3)
+
+    rejectDeletion?.(new Error('Request failed'))
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('The employee could not be deleted.')
+
+    resolveUpdate?.(jsonResponse(existingEmployees[1]))
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('The employee could not be deleted.')
+    expect(wrapper.findAll('.employee-name').map((employee) => employee.text())).toEqual([
+      'Grace Hopper',
+      'Ada Lovelace',
     ])
   })
 

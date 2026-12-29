@@ -21,6 +21,9 @@ const isDeleting = ref(false)
 const errorMessage = ref('')
 
 function requestEmployeeDeletion(employee: Employee): void {
+  if (isDeleting.value) {
+    return
+  }
   deletingEmployee.value = employee
   errorMessage.value = ''
 }
@@ -149,7 +152,9 @@ async function saveEmployee(): Promise<void> {
         : await updateEmployee(savingEmployeeId, name)
     replaceEmployee(employee)
     if (editSession.value === savingSession) {
-      cancelEdit()
+      editingEmployeeId.value = null
+      firstName.value = ''
+      lastName.value = ''
     }
   } catch {
     if (editSession.value === savingSession) {
@@ -258,9 +263,12 @@ onMounted(loadEmployees)
             v-if="deletingEmployee?.id === employee.id"
             class="delete-confirmation"
             role="alertdialog"
-            aria-label="Confirm employee deletion"
+            :aria-label="`Confirm deletion of employee ${employee.id}`"
           >
-            <p>Permanently delete {{ employee.firstName }} {{ employee.lastName }}?</p>
+            <p>
+              Permanently delete {{ employee.firstName }} {{ employee.lastName }} (Employee
+              ID: {{ employee.id }})?
+            </p>
             <button
               type="button"
               class="confirm-delete"
