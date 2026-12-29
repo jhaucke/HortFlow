@@ -77,7 +77,7 @@ class EmployeeResourceTest {
 
         given()
                 .contentType(ContentType.JSON)
-                .body(Map.of("firstName", "Aaron", "lastName", "Alpha" + suffix))
+                .body(Map.of("firstName", "Zed", "lastName", "Alpha" + suffix))
                 .when().put("/api/employees/{id}", zedId)
                 .then()
                 .statusCode(200);
