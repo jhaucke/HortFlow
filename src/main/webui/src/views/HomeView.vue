@@ -19,13 +19,20 @@ const isLoading = ref(true)
 const isSaving = ref(false)
 const isDeleting = ref(false)
 const errorMessage = ref('')
+let feedbackVersion = 0
+
+function clearError(): number {
+  feedbackVersion += 1
+  errorMessage.value = ''
+  return feedbackVersion
+}
 
 function requestEmployeeDeletion(employee: Employee): void {
   if (isDeleting.value) {
     return
   }
   deletingEmployee.value = employee
-  errorMessage.value = ''
+  clearError()
 }
 
 function cancelDelete(): void {
@@ -38,7 +45,7 @@ async function confirmDelete(): Promise<void> {
     return
   }
 
-  errorMessage.value = ''
+  const deletionFeedbackVersion = clearError()
   isDeleting.value = true
   try {
     await deleteEmployee(employee.id)
@@ -46,7 +53,9 @@ async function confirmDelete(): Promise<void> {
     employees.value = employees.value.filter((existing) => existing.id !== employee.id)
     deletingEmployee.value = null
   } catch {
-    errorMessage.value = 'The employee could not be deleted.'
+    if (feedbackVersion === deletionFeedbackVersion) {
+      errorMessage.value = 'The employee could not be deleted.'
+    }
   } finally {
     isDeleting.value = false
   }
@@ -57,7 +66,7 @@ function editEmployee(employee: Employee): void {
   editSession.value += 1
   firstName.value = employee.firstName
   lastName.value = employee.lastName
-  errorMessage.value = ''
+  clearError()
 }
 
 function cancelEdit(): void {
@@ -65,7 +74,7 @@ function cancelEdit(): void {
   editSession.value += 1
   firstName.value = ''
   lastName.value = ''
-  errorMessage.value = ''
+  clearError()
 }
 
 function compareNames(left: string, right: string): number {
@@ -104,7 +113,7 @@ function replaceEmployee(employee: Employee): void {
 
 async function loadEmployees(): Promise<void> {
   isLoading.value = true
-  errorMessage.value = ''
+  const loadFeedbackVersion = clearError()
 
   try {
     const loadedEmployees = await listEmployees()
@@ -116,7 +125,9 @@ async function loadEmployees(): Promise<void> {
       replaceEmployee(employee)
     }
   } catch {
-    errorMessage.value = 'The employees could not be loaded.'
+    if (feedbackVersion === loadFeedbackVersion) {
+      errorMessage.value = 'The employees could not be loaded.'
+    }
   } finally {
     isLoading.value = false
   }
@@ -130,7 +141,7 @@ async function saveEmployee(): Promise<void> {
     return
   }
 
-  errorMessage.value = ''
+  const savingFeedbackVersion = clearError()
   if (!trimmedFirstName || !trimmedLastName) {
     errorMessage.value = 'First and last name are required.'
     return
@@ -157,7 +168,7 @@ async function saveEmployee(): Promise<void> {
       lastName.value = ''
     }
   } catch {
-    if (editSession.value === savingSession) {
+    if (editSession.value === savingSession && feedbackVersion === savingFeedbackVersion) {
       errorMessage.value = 'The employee could not be saved.'
     }
   } finally {

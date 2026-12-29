@@ -103,12 +103,14 @@ describe('HomeView', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
-  it('identifies the selected employee by ID when names are identical', async () => {
+  it('deletes only the selected ID when names are identical', async () => {
     const duplicateNames = [
       { id: 1, firstName: 'Ada', lastName: 'Lovelace' },
       { id: 2, firstName: 'Ada', lastName: 'Lovelace' },
     ]
-    vi.mocked(fetch).mockResolvedValue(jsonResponse(duplicateNames))
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(duplicateNames))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
 
     const wrapper = mount(HomeView)
     await flushPromises()
@@ -117,6 +119,14 @@ describe('HomeView', () => {
     expect(wrapper.get('[role="alertdialog"]').text()).toContain(
       'Permanently delete Ada Lovelace (Employee ID: 2)?',
     )
+
+    await wrapper.get('.confirm-delete').trigger('click')
+    await flushPromises()
+
+    expect(fetch).toHaveBeenLastCalledWith('/api/employees/2', { method: 'DELETE' })
+    expect(
+      wrapper.findAll('.employee-card').map((employee) => employee.attributes('data-employee-id')),
+    ).toEqual(['1'])
   })
 
   it('deletes the confirmed employee and removes them from the displayed list', async () => {
@@ -303,6 +313,65 @@ describe('HomeView', () => {
       'Ada Lovelace',
     ])
   })
+
+  it.each(['save', 'load'])(
+    'preserves a deletion failure when an earlier %s fails afterward',
+    async (earlierOperation) => {
+      let rejectEarlierRequest: ((error: Error) => void) | undefined
+      let rejectDeletion: ((error: Error) => void) | undefined
+      const earlierRequest = new Promise<Response>((_, reject) => {
+        rejectEarlierRequest = reject
+      })
+      const deletionRequest = new Promise<Response>((_, reject) => {
+        rejectDeletion = reject
+      })
+      const createdEmployee = { id: 3, firstName: 'Alan', lastName: 'Turing' }
+      const remainingEmployee = { id: 4, firstName: 'Grace', lastName: 'Hopper' }
+
+      if (earlierOperation === 'save') {
+        vi.mocked(fetch)
+          .mockResolvedValueOnce(jsonResponse(existingEmployees))
+          .mockReturnValueOnce(earlierRequest)
+          .mockReturnValueOnce(deletionRequest)
+      } else {
+        vi.mocked(fetch)
+          .mockReturnValueOnce(earlierRequest)
+          .mockResolvedValueOnce(jsonResponse(createdEmployee, 201))
+          .mockResolvedValueOnce(jsonResponse(remainingEmployee, 201))
+          .mockReturnValueOnce(deletionRequest)
+      }
+
+      const wrapper = mount(HomeView)
+      if (earlierOperation === 'save') {
+        await flushPromises()
+        await wrapper.findAll('.edit-employee')[1]!.trigger('click')
+        await wrapper.get('form').trigger('submit')
+        await wrapper.findAll('.delete-employee')[0]!.trigger('click')
+      } else {
+        await wrapper.get('#first-name').setValue('Alan')
+        await wrapper.get('#last-name').setValue('Turing')
+        await wrapper.get('form').trigger('submit')
+        await flushPromises()
+        await wrapper.get('#first-name').setValue('Grace')
+        await wrapper.get('#last-name').setValue('Hopper')
+        await wrapper.get('form').trigger('submit')
+        await flushPromises()
+        await wrapper.findAll('.delete-employee')[0]!.trigger('click')
+      }
+      await wrapper.get('.confirm-delete').trigger('click')
+      expect(fetch).toHaveBeenCalledTimes(earlierOperation === 'save' ? 3 : 4)
+
+      rejectDeletion?.(new Error('Delete failed'))
+      await flushPromises()
+      expect(wrapper.get('[role="alert"]').text()).toBe('The employee could not be deleted.')
+
+      rejectEarlierRequest?.(new Error('Earlier request failed'))
+      await flushPromises()
+
+      expect(wrapper.get('[role="alert"]').text()).toBe('The employee could not be deleted.')
+      expect(wrapper.findAll('.employee-card')).toHaveLength(2)
+    },
+  )
 
   it('saves trimmed edits, clears the form, and reorders the employee', async () => {
     const updatedEmployee = { id: 1, firstName: 'Alan', lastName: 'Turing' }

@@ -44,6 +44,24 @@ class EmployeeResourceTest {
     }
 
     @Test
+    void shouldDeleteOnlySelectedEmployeeWhenNamesAreIdentical() {
+        long remainingId = createEmployee("Ada", "Lovelace");
+        long deletedId = createEmployee("Ada", "Lovelace");
+
+        given()
+                .when().delete("/api/employees/{id}", deletedId)
+                .then()
+                .statusCode(204);
+
+        given()
+                .when().get("/api/employees")
+                .then()
+                .statusCode(200)
+                .body("find { it.id == " + remainingId + " }.firstName", equalTo("Ada"))
+                .body("find { it.id == " + deletedId + " }", nullValue());
+    }
+
+    @Test
     void shouldReturnNotFoundWhenDeletingUnknownEmployee() {
         long id = createEmployee("Ada", "Lovelace");
 
