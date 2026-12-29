@@ -18,21 +18,16 @@ const editSession = ref(0)
 const isLoading = ref(true)
 const isSaving = ref(false)
 const isDeleting = ref(false)
-const errorMessage = ref('')
-let feedbackVersion = 0
-
-function clearError(): number {
-  feedbackVersion += 1
-  errorMessage.value = ''
-  return feedbackVersion
-}
+const loadError = ref('')
+const saveError = ref('')
+const deletionError = ref('')
 
 function requestEmployeeDeletion(employee: Employee): void {
   if (isDeleting.value) {
     return
   }
   deletingEmployee.value = employee
-  clearError()
+  deletionError.value = ''
 }
 
 function cancelDelete(): void {
@@ -45,7 +40,7 @@ async function confirmDelete(): Promise<void> {
     return
   }
 
-  const deletionFeedbackVersion = clearError()
+  deletionError.value = ''
   isDeleting.value = true
   try {
     await deleteEmployee(employee.id)
@@ -53,9 +48,7 @@ async function confirmDelete(): Promise<void> {
     employees.value = employees.value.filter((existing) => existing.id !== employee.id)
     deletingEmployee.value = null
   } catch {
-    if (feedbackVersion === deletionFeedbackVersion) {
-      errorMessage.value = 'The employee could not be deleted.'
-    }
+    deletionError.value = 'The employee could not be deleted.'
   } finally {
     isDeleting.value = false
   }
@@ -66,7 +59,7 @@ function editEmployee(employee: Employee): void {
   editSession.value += 1
   firstName.value = employee.firstName
   lastName.value = employee.lastName
-  clearError()
+  saveError.value = ''
 }
 
 function cancelEdit(): void {
@@ -74,7 +67,7 @@ function cancelEdit(): void {
   editSession.value += 1
   firstName.value = ''
   lastName.value = ''
-  clearError()
+  saveError.value = ''
 }
 
 function compareNames(left: string, right: string): number {
@@ -113,7 +106,7 @@ function replaceEmployee(employee: Employee): void {
 
 async function loadEmployees(): Promise<void> {
   isLoading.value = true
-  const loadFeedbackVersion = clearError()
+  loadError.value = ''
 
   try {
     const loadedEmployees = await listEmployees()
@@ -125,9 +118,7 @@ async function loadEmployees(): Promise<void> {
       replaceEmployee(employee)
     }
   } catch {
-    if (feedbackVersion === loadFeedbackVersion) {
-      errorMessage.value = 'The employees could not be loaded.'
-    }
+    loadError.value = 'The employees could not be loaded.'
   } finally {
     isLoading.value = false
   }
@@ -141,13 +132,13 @@ async function saveEmployee(): Promise<void> {
     return
   }
 
-  const savingFeedbackVersion = clearError()
+  saveError.value = ''
   if (!trimmedFirstName || !trimmedLastName) {
-    errorMessage.value = 'First and last name are required.'
+    saveError.value = 'First and last name are required.'
     return
   }
   if (trimmedFirstName.length > 100 || trimmedLastName.length > 100) {
-    errorMessage.value = 'First and last name must be at most 100 characters.'
+    saveError.value = 'First and last name must be at most 100 characters.'
     return
   }
 
@@ -168,8 +159,8 @@ async function saveEmployee(): Promise<void> {
       lastName.value = ''
     }
   } catch {
-    if (editSession.value === savingSession && feedbackVersion === savingFeedbackVersion) {
-      errorMessage.value = 'The employee could not be saved.'
+    if (editSession.value === savingSession) {
+      saveError.value = 'The employee could not be saved.'
     }
   } finally {
     isSaving.value = false
@@ -235,7 +226,9 @@ onMounted(loadEmployees)
       </form>
     </section>
 
-    <p v-if="errorMessage" class="error" role="alert">{{ errorMessage }}</p>
+    <p v-if="loadError" class="error" role="alert">{{ loadError }}</p>
+    <p v-if="saveError" class="error" role="alert">{{ saveError }}</p>
+    <p v-if="deletionError" class="error" role="alert">{{ deletionError }}</p>
 
     <section class="employees" aria-labelledby="employees-title" aria-live="polite">
       <div class="employees-heading">
@@ -246,7 +239,10 @@ onMounted(loadEmployees)
       <p v-if="isLoading && employees.length === 0" class="empty-state">
         Loading employees …
       </p>
-      <p v-else-if="employees.length === 0 && !errorMessage" class="empty-state">
+      <p
+        v-else-if="employees.length === 0 && !loadError && !saveError && !deletionError"
+        class="empty-state"
+      >
         No employees added yet.
       </p>
 

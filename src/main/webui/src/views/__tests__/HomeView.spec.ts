@@ -368,10 +368,66 @@ describe('HomeView', () => {
       rejectEarlierRequest?.(new Error('Earlier request failed'))
       await flushPromises()
 
-      expect(wrapper.get('[role="alert"]').text()).toBe('The employee could not be deleted.')
+      expect(wrapper.findAll('[role="alert"]').map((alert) => alert.text())).toContain(
+        'The employee could not be deleted.',
+      )
       expect(wrapper.findAll('.employee-card')).toHaveLength(2)
     },
   )
+
+  it('shows a deletion failure even when another employee is edited while pending', async () => {
+    let resolveDeletion: ((response: Response) => void) | undefined
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(existingEmployees))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveDeletion = resolve
+        }),
+      )
+
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    await wrapper.findAll('.delete-employee')[0]!.trigger('click')
+    await wrapper.get('.confirm-delete').trigger('click')
+    await wrapper.findAll('.edit-employee')[1]!.trigger('click')
+
+    resolveDeletion?.(jsonResponse({ message: 'error' }, 500))
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('The employee could not be deleted.')
+    expect(wrapper.findAll('.employee-name').map((employee) => employee.text())).toEqual([
+      'Ada Lovelace',
+      'Grace Hopper',
+    ])
+  })
+
+  it('shows a save failure after deletion confirmation is opened and cancelled', async () => {
+    let resolveSave: ((response: Response) => void) | undefined
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(existingEmployees))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveSave = resolve
+        }),
+      )
+
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    await wrapper.get('#first-name').setValue('Alan')
+    await wrapper.get('#last-name').setValue('Turing')
+    await wrapper.get('form').trigger('submit')
+    await wrapper.findAll('.delete-employee')[0]!.trigger('click')
+    await wrapper.get('.cancel-delete').trigger('click')
+
+    resolveSave?.(jsonResponse({ message: 'error' }, 500))
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('The employee could not be saved.')
+    expect(wrapper.findAll('.employee-name').map((employee) => employee.text())).toEqual([
+      'Ada Lovelace',
+      'Grace Hopper',
+    ])
+  })
 
   it('saves trimmed edits, clears the form, and reorders the employee', async () => {
     const updatedEmployee = { id: 1, firstName: 'Alan', lastName: 'Turing' }
