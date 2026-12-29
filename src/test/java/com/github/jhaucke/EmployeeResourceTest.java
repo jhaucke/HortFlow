@@ -15,12 +15,49 @@ import java.util.stream.Stream;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @QuarkusTest
 class EmployeeResourceTest {
+
+    @Test
+    void shouldPermanentlyDeleteEmployee() {
+        long id = createEmployee("Ada", "Lovelace");
+        long remainingId = createEmployee("Grace", "Hopper");
+
+        Response response = given()
+                .when().delete("/api/employees/{id}", id)
+                .then()
+                .statusCode(204)
+                .extract().response();
+
+        assertTrue(response.body().asString().isEmpty());
+        given()
+                .when().get("/api/employees")
+                .then()
+                .statusCode(200)
+                .body("find { it.id == " + id + " }", nullValue())
+                .body("find { it.id == " + remainingId + " }.firstName", equalTo("Grace"));
+    }
+
+    @Test
+    void shouldReturnNotFoundWhenDeletingUnknownEmployee() {
+        long id = createEmployee("Ada", "Lovelace");
+
+        given()
+                .when().delete("/api/employees/{id}", Long.MAX_VALUE)
+                .then()
+                .statusCode(404);
+
+        given()
+                .when().get("/api/employees")
+                .then()
+                .statusCode(200)
+                .body("find { it.id == " + id + " }.firstName", equalTo("Ada"));
+    }
 
     @Test
     void shouldCreateTrimmedEmployee() {

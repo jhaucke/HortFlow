@@ -2,19 +2,52 @@
 import { onMounted, ref } from 'vue'
 import {
   createEmployee,
+  deleteEmployee,
   listEmployees,
   updateEmployee,
   type Employee,
 } from '../services/employeeApi'
 
 const employees = ref<Employee[]>([])
+const deletedEmployeeIds = new Set<number>()
 const firstName = ref('')
 const lastName = ref('')
 const editingEmployeeId = ref<number | null>(null)
+const deletingEmployee = ref<Employee | null>(null)
 const editSession = ref(0)
 const isLoading = ref(true)
 const isSaving = ref(false)
+const isDeleting = ref(false)
 const errorMessage = ref('')
+
+function requestEmployeeDeletion(employee: Employee): void {
+  deletingEmployee.value = employee
+  errorMessage.value = ''
+}
+
+function cancelDelete(): void {
+  deletingEmployee.value = null
+}
+
+async function confirmDelete(): Promise<void> {
+  const employee = deletingEmployee.value
+  if (employee === null || isDeleting.value) {
+    return
+  }
+
+  errorMessage.value = ''
+  isDeleting.value = true
+  try {
+    await deleteEmployee(employee.id)
+    deletedEmployeeIds.add(employee.id)
+    employees.value = employees.value.filter((existing) => existing.id !== employee.id)
+    deletingEmployee.value = null
+  } catch {
+    errorMessage.value = 'The employee could not be deleted.'
+  } finally {
+    isDeleting.value = false
+  }
+}
 
 function editEmployee(employee: Employee): void {
   editingEmployeeId.value = employee.id
@@ -56,6 +89,9 @@ function insertEmployee(employee: Employee): void {
 }
 
 function replaceEmployee(employee: Employee): void {
+  if (deletedEmployeeIds.has(employee.id)) {
+    return
+  }
   const existingIndex = employees.value.findIndex((existing) => existing.id === employee.id)
   if (existingIndex !== -1) {
     employees.value.splice(existingIndex, 1)
@@ -72,7 +108,7 @@ async function loadEmployees(): Promise<void> {
     const displayedEmployees = new Map(
       employees.value.map((employee) => [employee.id, employee]),
     )
-    employees.value = [...loadedEmployees]
+    employees.value = loadedEmployees.filter((employee) => !deletedEmployeeIds.has(employee.id))
     for (const employee of displayedEmployees.values()) {
       replaceEmployee(employee)
     }
@@ -206,9 +242,37 @@ onMounted(loadEmployees)
           :data-employee-id="employee.id"
         >
           <span class="employee-name">{{ employee.firstName }} {{ employee.lastName }}</span>
-          <button type="button" class="edit-employee" @click="editEmployee(employee)">
-            Edit
-          </button>
+          <div class="employee-actions">
+            <button type="button" class="edit-employee" @click="editEmployee(employee)">
+              Edit
+            </button>
+            <button
+              type="button"
+              class="delete-employee"
+              @click="requestEmployeeDeletion(employee)"
+            >
+              Delete
+            </button>
+          </div>
+          <div
+            v-if="deletingEmployee?.id === employee.id"
+            class="delete-confirmation"
+            role="alertdialog"
+            aria-label="Confirm employee deletion"
+          >
+            <p>Permanently delete {{ employee.firstName }} {{ employee.lastName }}?</p>
+            <button
+              type="button"
+              class="confirm-delete"
+              :disabled="isDeleting"
+              @click="confirmDelete"
+            >
+              {{ isDeleting ? 'Deleting …' : 'Delete employee' }}
+            </button>
+            <button type="button" class="cancel-delete" :disabled="isDeleting" @click="cancelDelete">
+              Cancel
+            </button>
+          </div>
         </li>
       </ul>
     </section>
@@ -364,6 +428,7 @@ button:disabled {
 
 .employee-card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
@@ -373,9 +438,34 @@ button:disabled {
   background: var(--color-background);
 }
 
-.cancel-edit {
+.employee-actions,
+.delete-confirmation {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.delete-confirmation {
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.delete-confirmation p {
+  flex: 1 1 260px;
+}
+
+.cancel-edit,
+.cancel-delete {
   color: var(--color-accent);
   background: var(--color-accent-soft);
+}
+
+.delete-employee,
+.confirm-delete {
+  color: var(--color-button-text);
+  background: var(--color-error);
 }
 
 @media (max-width: 650px) {
@@ -384,6 +474,13 @@ button:disabled {
   }
 
   button {
+    width: 100%;
+  }
+
+  .employee-actions,
+  .delete-confirmation {
+    align-items: stretch;
+    flex-direction: column;
     width: 100%;
   }
 }

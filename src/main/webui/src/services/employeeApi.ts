@@ -44,3 +44,10 @@ export async function updateEmployee(id: number, name: EmployeeName): Promise<Em
 
   return readResponse<Employee>(response)
 }
+
+export async function deleteEmployee(id: number): Promise<void> {
+  const response = await fetch(`${employeesUrl}/${id}`, { method: 'DELETE' })
+  if (!response.ok) {
+    throw new Error(`Request failed (${response.status})`)
+  }
+}

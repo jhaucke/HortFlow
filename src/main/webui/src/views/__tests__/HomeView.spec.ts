@@ -82,6 +82,146 @@ describe('HomeView', () => {
     expect(fetch).toHaveBeenCalledTimes(1)
   })
 
+  it('cancels deletion confirmation without changing the employee or sending a request', async () => {
+    const wrapper = mount(HomeView)
+    await flushPromises()
+
+    await wrapper.findAll('.delete-employee')[0]!.trigger('click')
+
+    expect(wrapper.get('[role="alertdialog"]').text()).toContain(
+      'Permanently delete Ada Lovelace?',
+    )
+    expect(fetch).toHaveBeenCalledTimes(1)
+
+    await wrapper.get('.cancel-delete').trigger('click')
+
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+    expect(wrapper.findAll('.employee-name').map((employee) => employee.text())).toEqual([
+      'Ada Lovelace',
+      'Grace Hopper',
+    ])
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('deletes the confirmed employee and removes them from the displayed list', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(existingEmployees))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    await wrapper.findAll('.delete-employee')[0]!.trigger('click')
+    await wrapper.get('.confirm-delete').trigger('click')
+    await flushPromises()
+
+    expect(fetch).toHaveBeenLastCalledWith('/api/employees/1', { method: 'DELETE' })
+    expect(wrapper.find('[role="alertdialog"]').exists()).toBe(false)
+    expect(wrapper.findAll('.employee-name').map((employee) => employee.text())).toEqual([
+      'Grace Hopper',
+    ])
+  })
+
+  it.each([404, 500])(
+    'shows an error and preserves the list when deletion fails with %i',
+    async (status) => {
+      vi.mocked(fetch)
+        .mockResolvedValueOnce(jsonResponse(existingEmployees))
+        .mockResolvedValueOnce(jsonResponse({ message: 'error' }, status))
+
+      const wrapper = mount(HomeView)
+      await flushPromises()
+      await wrapper.findAll('.delete-employee')[0]!.trigger('click')
+      await wrapper.get('.confirm-delete').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.get('[role="alert"]').text()).toBe('The employee could not be deleted.')
+      expect(wrapper.findAll('.employee-name').map((employee) => employee.text())).toEqual([
+        'Ada Lovelace',
+        'Grace Hopper',
+      ])
+    },
+  )
+
+  it('does not restore a deleted employee when the initial load finishes afterward', async () => {
+    const createdEmployee = { id: 3, firstName: 'Alan', lastName: 'Turing' }
+    let resolveInitialLoad: ((response: Response) => void) | undefined
+    vi.mocked(fetch)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveInitialLoad = resolve
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse(createdEmployee, 201))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    const wrapper = mount(HomeView)
+    await wrapper.get('#first-name').setValue('Alan')
+    await wrapper.get('#last-name').setValue('Turing')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await wrapper.get('.delete-employee').trigger('click')
+    await wrapper.get('.confirm-delete').trigger('click')
+    await flushPromises()
+
+    resolveInitialLoad?.(jsonResponse([createdEmployee, ...existingEmployees]))
+    await flushPromises()
+
+    expect(wrapper.findAll('.employee-name').map((employee) => employee.text())).toEqual([
+      'Ada Lovelace',
+      'Grace Hopper',
+    ])
+  })
+
+  it('sends only one deletion request when confirmation is repeated', async () => {
+    let resolveDeletion: ((response: Response) => void) | undefined
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(existingEmployees))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveDeletion = resolve
+        }),
+      )
+
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    await wrapper.findAll('.delete-employee')[0]!.trigger('click')
+    await wrapper.get('.confirm-delete').trigger('click')
+    await wrapper.get('.confirm-delete').trigger('click')
+
+    expect(fetch).toHaveBeenCalledTimes(2)
+
+    resolveDeletion?.(new Response(null, { status: 204 }))
+    await flushPromises()
+  })
+
+  it('does not restore a deleted employee when an earlier edit finishes afterward', async () => {
+    let resolveUpdate: ((response: Response) => void) | undefined
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(existingEmployees))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveUpdate = resolve
+        }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    await wrapper.findAll('.edit-employee')[0]!.trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await wrapper.findAll('.delete-employee')[0]!.trigger('click')
+    await wrapper.get('.confirm-delete').trigger('click')
+    await flushPromises()
+
+    resolveUpdate?.(jsonResponse({ id: 1, firstName: 'Alan', lastName: 'Turing' }))
+    await flushPromises()
+
+    expect(wrapper.findAll('.employee-name').map((employee) => employee.text())).toEqual([
+      'Grace Hopper',
+    ])
+  })
+
   it('saves trimmed edits, clears the form, and reorders the employee', async () => {
     const updatedEmployee = { id: 1, firstName: 'Alan', lastName: 'Turing' }
     vi.mocked(fetch)

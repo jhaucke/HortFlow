@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
@@ -55,6 +56,18 @@ public class EmployeeResource {
         employee.firstName = request.firstName();
         employee.lastName = request.lastName();
         return employee;
+    }
+
+    @DELETE
+    @Path("/{id}")
+    @Transactional
+    public Response delete(@PathParam("id") long id) {
+        Employee employee = Employee.findById(id);
+        if (employee == null) {
+            throw new NotFoundException();
+        }
+        employee.delete();
+        return Response.noContent().build();
     }
 
     public record EmployeeNameRequest(

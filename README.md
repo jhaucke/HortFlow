@@ -1,6 +1,6 @@
 # HortFlow
 
-HortFlow is a small full-stack application for after-school care staff planning. A Roster Coordinator can add and edit Employees with first and last names through the Vue user interface and see them in a persistent list ordered by last name, first name, and ID. Employees are saved through a Quarkus REST API in an H2 database and remain available after a restart.
+HortFlow is a small full-stack application for after-school care staff planning. A Roster Coordinator can add, edit, and permanently delete Employees with first and last names through the Vue user interface and see them in a persistent list ordered by last name, first name, and ID. Employees are saved through a Quarkus REST API in an H2 database and remain available after a restart.
 
 ## Technology stack
 
@@ -47,12 +47,15 @@ The home page contains:
 - the **HortFlow** heading,
 - first-name and last-name fields and an **Add employee** button,
 - an **Edit** action for every Employee, with **Save changes** and **Cancel** in the shared form,
+- a **Delete** action for every Employee, with an Employee-specific confirmation,
 - a list of all Employees ordered by last name, first name, then ID,
 - loading, empty, validation, and request-error feedback.
 
 When the page is opened or reloaded, the frontend calls `GET /api/employees`. Adding an Employee uses `POST /api/employees`, clears the form, and immediately inserts the Employee into the correct alphabetical position. Editing populates the same form; saving uses `PUT /api/employees/{id}`, updates and reorders the Employee immediately, and returns the form to add mode. Cancel discards the edit without changing the Employee. Failed saves preserve the displayed list and form.
 
-Both names are required, trimmed, and limited to 100 characters. Employees with identical names are allowed. Deletion, authentication, and roster planning are not included in this slice.
+Deletion requires explicit confirmation identifying the Employee. Cancelling sends no mutation. A confirmed deletion uses `DELETE /api/employees/{id}` and immediately removes the Employee from the displayed list; failures show an error and preserve the list.
+
+Both names are required, trimmed, and limited to 100 characters. Employees with identical names are allowed. Authentication and roster planning are not included in this slice.
 
 ## REST API
 
@@ -94,6 +97,14 @@ curl -X PUT http://localhost:8080/api/employees/1 \
 
 On success, the server responds with **200 OK** and the updated Employee. Names are trimmed and validated using the creation rules. Invalid names return **400 Bad Request**, and an unknown Employee ID returns **404 Not Found**.
 
+### Delete an Employee
+
+```bash
+curl -X DELETE http://localhost:8080/api/employees/1
+```
+
+On success, the server permanently removes the Employee and responds with **204 No Content**. An unknown Employee ID returns **404 Not Found**.
+
 ## Database and Flyway
 
 The configuration is located in `src/main/resources/application.properties`:
@@ -127,7 +138,7 @@ npm run test:unit -- --run
 npm run lint
 ```
 
-The backend HTTP tests cover Employee creation and editing, trimming, persistence, deterministic ordering, duplicate names, validation, and unknown IDs. The frontend component tests cover initial loading, creation, editing, cancellation, form clearing, alphabetical reordering, validation, request failures, and loading/empty/error states. Packaged integration tests reuse the HTTP coverage with an explicitly isolated in-memory database.
+The backend HTTP tests cover Employee creation, editing, and deletion, trimming, persistence, deterministic ordering, duplicate names, validation, and unknown IDs. The frontend component tests cover initial loading, creation, editing, deletion confirmation and cancellation, form clearing, alphabetical reordering, validation, request failures, and loading/empty/error states. Packaged integration tests reuse the HTTP coverage with an explicitly isolated in-memory database.
 
 Run the packaged integration tests explicitly with:
 
@@ -187,7 +198,7 @@ src/main/webui/src/
 ├── App.vue                # SPA shell
 ├── router/                # Vue Router
 ├── services/employeeApi.ts # HTTP access to the Employees API
-├── views/HomeView.vue     # Employee create/edit form and list
+├── views/HomeView.vue     # Employee create/edit/delete form and list
 └── assets/                # Global styles and design tokens
 
 src/test/java/com/github/jhaucke/
