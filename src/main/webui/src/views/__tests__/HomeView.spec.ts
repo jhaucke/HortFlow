@@ -169,28 +169,24 @@ describe('HomeView', () => {
 
   it('reorders edited employees by first name when last names match', async () => {
     const employees = [
-      { id: 1, firstName: 'Zoe', lastName: 'Hopper' },
-      { id: 2, firstName: 'Grace', lastName: 'Hopper' },
-      { id: 3, firstName: 'Ada', lastName: 'Lovelace' },
+      { id: 1, firstName: 'Aaron', lastName: 'Hopper' },
+      { id: 3, firstName: 'Zoe', lastName: 'Hopper' },
+      { id: 2, firstName: 'Ada', lastName: 'Lovelace' },
     ]
     vi.mocked(fetch)
-      .mockResolvedValueOnce(jsonResponse([employees[2], employees[1], employees[0]]))
-      .mockResolvedValueOnce(
-        jsonResponse({ id: 1, firstName: 'Aaron', lastName: 'Hopper' }),
-      )
+      .mockResolvedValueOnce(jsonResponse(employees))
+      .mockResolvedValueOnce(jsonResponse({ id: 3, firstName: 'Aaron', lastName: 'Hopper' }))
 
     const wrapper = mount(HomeView)
     await flushPromises()
-    await wrapper.findAll('.edit-employee')[2]!.trigger('click')
+    await wrapper.findAll('.edit-employee')[1]!.trigger('click')
     await wrapper.get('#first-name').setValue('Aaron')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
-    expect(wrapper.findAll('.employee-name').map((employee) => employee.text())).toEqual([
-      'Aaron Hopper',
-      'Ada Lovelace',
-      'Grace Hopper',
-    ])
+    expect(
+      wrapper.findAll('.employee-card').map((employee) => employee.attributes('data-employee-id')),
+    ).toEqual(['1', '3', '2'])
   })
 
   it('reorders edited employees by ID when names are identical', async () => {

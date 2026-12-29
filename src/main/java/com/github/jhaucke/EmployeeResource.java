@@ -4,6 +4,7 @@ import io.quarkus.panache.common.Sort;
 import jakarta.transaction.Transactional;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
@@ -31,7 +32,7 @@ public class EmployeeResource {
 
     @POST
     @Transactional
-    public Response create(@Valid EmployeeNameRequest request) {
+    public Response create(@Valid @NotNull EmployeeNameRequest request) {
         Employee employee = new Employee();
         employee.firstName = request.firstName();
         employee.lastName = request.lastName();
@@ -45,7 +46,8 @@ public class EmployeeResource {
     @PUT
     @Path("/{id}")
     @Transactional
-    public Employee update(@PathParam("id") long id, @Valid EmployeeNameRequest request) {
+    public Employee update(
+            @PathParam("id") long id, @Valid @NotNull EmployeeNameRequest request) {
         Employee employee = Employee.findById(id);
         if (employee == null) {
             throw new NotFoundException();

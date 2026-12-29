@@ -68,7 +68,7 @@ class EmployeeResourceTest {
     @Test
     void shouldListUpdatedEmployeesByLastNameFirstNameAndId() {
         String suffix = " " + System.nanoTime();
-        long zedId = createEmployee("Zed", "Alpha" + suffix);
+        long zedId = createEmployee("Zed", "Zulu" + suffix);
         long amyId = createEmployee("Amy", "Beta" + suffix);
         long firstAaronId = createEmployee("Aaron", "Beta" + suffix);
         long secondAaronId = createEmployee("Aaron", "Beta" + suffix);
@@ -77,7 +77,7 @@ class EmployeeResourceTest {
 
         given()
                 .contentType(ContentType.JSON)
-                .body(Map.of("firstName", "Aaron", "lastName", "Beta" + suffix))
+                .body(Map.of("firstName", "Aaron", "lastName", "Alpha" + suffix))
                 .when().put("/api/employees/{id}", zedId)
                 .then()
                 .statusCode(200);
@@ -177,6 +177,8 @@ class EmployeeResourceTest {
 
     static Stream<String> invalidEmployeeRequests() {
         return Stream.of(
+                "",
+                "null",
                 "{}",
                 "{\"firstName\":\"Ada\"}",
                 "{\"lastName\":\"Lovelace\"}",
