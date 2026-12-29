@@ -31,7 +31,7 @@ public class EmployeeResource {
 
     @POST
     @Transactional
-    public Response create(@Valid CreateEmployeeRequest request) {
+    public Response create(@Valid EmployeeNameRequest request) {
         Employee employee = new Employee();
         employee.firstName = request.firstName();
         employee.lastName = request.lastName();
@@ -45,7 +45,7 @@ public class EmployeeResource {
     @PUT
     @Path("/{id}")
     @Transactional
-    public Employee update(@PathParam("id") long id, @Valid CreateEmployeeRequest request) {
+    public Employee update(@PathParam("id") long id, @Valid EmployeeNameRequest request) {
         Employee employee = Employee.findById(id);
         if (employee == null) {
             throw new NotFoundException();
@@ -55,11 +55,11 @@ public class EmployeeResource {
         return employee;
     }
 
-    public record CreateEmployeeRequest(
+    public record EmployeeNameRequest(
             @NotBlank @Size(max = 100) String firstName,
             @NotBlank @Size(max = 100) String lastName) {
 
-        public CreateEmployeeRequest {
+        public EmployeeNameRequest {
             firstName = firstName == null ? null : firstName.trim();
             lastName = lastName == null ? null : lastName.trim();
         }

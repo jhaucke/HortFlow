@@ -110,6 +110,112 @@ describe('HomeView', () => {
     expect((wrapper.get('#last-name').element as HTMLInputElement).value).toBe('')
   })
 
+  it('keeps a newer edit selection when an earlier save finishes', async () => {
+    let resolveUpdate: ((response: Response) => void) | undefined
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(existingEmployees))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveUpdate = resolve
+        }),
+      )
+
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    await wrapper.findAll('.edit-employee')[0]!.trigger('click')
+    await wrapper.get('#first-name').setValue('Alan')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    await wrapper.findAll('.edit-employee')[1]!.trigger('click')
+    expect((wrapper.get('#first-name').element as HTMLInputElement).value).toBe('Grace')
+
+    resolveUpdate?.(jsonResponse({ id: 1, firstName: 'Alan', lastName: 'Lovelace' }))
+    await flushPromises()
+
+    expect(wrapper.get('.employee-form h2').text()).toBe('Edit employee')
+    expect((wrapper.get('#first-name').element as HTMLInputElement).value).toBe('Grace')
+    expect((wrapper.get('#last-name').element as HTMLInputElement).value).toBe('Hopper')
+    expect(wrapper.findAll('.employee-name').map((employee) => employee.text())).toEqual([
+      'Grace Hopper',
+      'Alan Lovelace',
+    ])
+  })
+
+  it('does not show an earlier save failure in a newer edit session', async () => {
+    let rejectUpdate: ((error: Error) => void) | undefined
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(existingEmployees))
+      .mockReturnValueOnce(
+        new Promise((_, reject) => {
+          rejectUpdate = reject
+        }),
+      )
+
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    await wrapper.findAll('.edit-employee')[0]!.trigger('click')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await wrapper.findAll('.edit-employee')[1]!.trigger('click')
+
+    rejectUpdate?.(new Error('Request failed'))
+    await flushPromises()
+
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.get('.employee-form h2').text()).toBe('Edit employee')
+    expect((wrapper.get('#first-name').element as HTMLInputElement).value).toBe('Grace')
+  })
+
+  it('reorders edited employees by first name when last names match', async () => {
+    const employees = [
+      { id: 1, firstName: 'Zoe', lastName: 'Hopper' },
+      { id: 2, firstName: 'Grace', lastName: 'Hopper' },
+      { id: 3, firstName: 'Ada', lastName: 'Lovelace' },
+    ]
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse([employees[2], employees[1], employees[0]]))
+      .mockResolvedValueOnce(
+        jsonResponse({ id: 1, firstName: 'Aaron', lastName: 'Hopper' }),
+      )
+
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    await wrapper.findAll('.edit-employee')[2]!.trigger('click')
+    await wrapper.get('#first-name').setValue('Aaron')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(wrapper.findAll('.employee-name').map((employee) => employee.text())).toEqual([
+      'Aaron Hopper',
+      'Ada Lovelace',
+      'Grace Hopper',
+    ])
+  })
+
+  it('reorders edited employees by ID when names are identical', async () => {
+    const employees = [
+      { id: 2, firstName: 'Ada', lastName: 'Lovelace' },
+      { id: 1, firstName: 'Grace', lastName: 'Hopper' },
+      { id: 3, firstName: 'Ada', lastName: 'Lovelace' },
+    ]
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse([employees[1], employees[0], employees[2]]))
+      .mockResolvedValueOnce(jsonResponse({ id: 1, firstName: 'Ada', lastName: 'Lovelace' }))
+
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    await wrapper.findAll('.edit-employee')[0]!.trigger('click')
+    await wrapper.get('#first-name').setValue('Ada')
+    await wrapper.get('#last-name').setValue('Lovelace')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(
+      wrapper.findAll('.employee-card').map((employee) => employee.attributes('data-employee-id')),
+    ).toEqual(['1', '2', '3'])
+  })
+
   it.each([
     {
       firstName: '   ',

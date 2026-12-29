@@ -66,6 +66,36 @@ class EmployeeResourceTest {
     }
 
     @Test
+    void shouldListUpdatedEmployeesByLastNameFirstNameAndId() {
+        String suffix = " " + System.nanoTime();
+        long zedId = createEmployee("Zed", "Alpha" + suffix);
+        long amyId = createEmployee("Amy", "Beta" + suffix);
+        long firstAaronId = createEmployee("Aaron", "Beta" + suffix);
+        long secondAaronId = createEmployee("Aaron", "Beta" + suffix);
+        long zoeId = createEmployee("Zoe", "Beta" + suffix);
+        Set<Long> createdIds = Set.of(zedId, amyId, firstAaronId, secondAaronId, zoeId);
+
+        given()
+                .contentType(ContentType.JSON)
+                .body(Map.of("firstName", "Aaron", "lastName", "Beta" + suffix))
+                .when().put("/api/employees/{id}", zedId)
+                .then()
+                .statusCode(200);
+
+        List<Map<String, Object>> employees = given()
+                .when().get("/api/employees")
+                .then()
+                .statusCode(200)
+                .extract().jsonPath().getList("$");
+
+        List<Long> createdEmployeeIds = employees.stream()
+                .filter(employee -> createdIds.contains(((Number) employee.get("id")).longValue()))
+                .map(employee -> ((Number) employee.get("id")).longValue())
+                .toList();
+        assertEquals(List.of(zedId, firstAaronId, secondAaronId, amyId, zoeId), createdEmployeeIds);
+    }
+
+    @Test
     void shouldValidateNameLengthAfterTrimming() {
         String firstName = "x".repeat(100);
         given()

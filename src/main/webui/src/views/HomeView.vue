@@ -11,12 +11,14 @@ const employees = ref<Employee[]>([])
 const firstName = ref('')
 const lastName = ref('')
 const editingEmployeeId = ref<number | null>(null)
+const editSession = ref(0)
 const isLoading = ref(true)
 const isSaving = ref(false)
 const errorMessage = ref('')
 
 function editEmployee(employee: Employee): void {
   editingEmployeeId.value = employee.id
+  editSession.value += 1
   firstName.value = employee.firstName
   lastName.value = employee.lastName
   errorMessage.value = ''
@@ -24,6 +26,7 @@ function editEmployee(employee: Employee): void {
 
 function cancelEdit(): void {
   editingEmployeeId.value = null
+  editSession.value += 1
   firstName.value = ''
   lastName.value = ''
   errorMessage.value = ''
@@ -99,17 +102,23 @@ async function saveEmployee(): Promise<void> {
   }
 
   isSaving.value = true
+  const savingSession = editSession.value
+  const savingEmployeeId = editingEmployeeId.value
 
   try {
     const name = { firstName: trimmedFirstName, lastName: trimmedLastName }
     const employee =
-      editingEmployeeId.value === null
+      savingEmployeeId === null
         ? await createEmployee(name)
-        : await updateEmployee(editingEmployeeId.value, name)
+        : await updateEmployee(savingEmployeeId, name)
     replaceEmployee(employee)
-    cancelEdit()
+    if (editSession.value === savingSession) {
+      cancelEdit()
+    }
   } catch {
-    errorMessage.value = 'The employee could not be saved.'
+    if (editSession.value === savingSession) {
+      errorMessage.value = 'The employee could not be saved.'
+    }
   } finally {
     isSaving.value = false
   }
@@ -190,7 +199,12 @@ onMounted(loadEmployees)
       </p>
 
       <ul v-if="employees.length > 0" class="employee-list">
-        <li v-for="employee in employees" :key="employee.id" class="employee-card">
+        <li
+          v-for="employee in employees"
+          :key="employee.id"
+          class="employee-card"
+          :data-employee-id="employee.id"
+        >
           <span class="employee-name">{{ employee.firstName }} {{ employee.lastName }}</span>
           <button type="button" class="edit-employee" @click="editEmployee(employee)">
             Edit
