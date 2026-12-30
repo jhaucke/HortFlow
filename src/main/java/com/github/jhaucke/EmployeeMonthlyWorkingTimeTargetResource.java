@@ -107,7 +107,6 @@ public class EmployeeMonthlyWorkingTimeTargetResource {
             return weeklyHours != null
                     && weeklyHours.signum() >= 0
                     && weeklyHours.compareTo(BigDecimal.valueOf(50)) <= 0
-                    && weeklyHours.scale() >= 0
                     && weeklyHours.scale() <= 2;
         }
     }

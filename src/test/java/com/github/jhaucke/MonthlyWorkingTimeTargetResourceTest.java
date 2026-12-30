@@ -102,7 +102,9 @@ class MonthlyWorkingTimeTargetResourceTest {
                 org.junit.jupiter.params.provider.Arguments.of("0", 0.0),
                 org.junit.jupiter.params.provider.Arguments.of("50", 50.0),
                 org.junit.jupiter.params.provider.Arguments.of("0.01", 0.01),
-                org.junit.jupiter.params.provider.Arguments.of("49.99", 49.99));
+                org.junit.jupiter.params.provider.Arguments.of("49.99", 49.99),
+                org.junit.jupiter.params.provider.Arguments.of("5e1", 50.0),
+                org.junit.jupiter.params.provider.Arguments.of("0e1", 0.0));
     }
 
     static Stream<String> invalidTargetRequests() {

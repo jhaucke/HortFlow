@@ -4,16 +4,17 @@ import io.quarkus.test.junit.QuarkusIntegrationTest;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import io.quarkus.test.junit.TestProfile;
 import io.restassured.http.ContentType;
+import org.h2.tools.Server;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 
-import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.YearMonth;
 import java.util.Map;
+import java.util.UUID;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.equalTo;
@@ -23,14 +24,36 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @TestProfile(MonthlyWorkingTimeTargetHistoryIT.HistoryDatabaseProfile.class)
 class MonthlyWorkingTimeTargetHistoryIT {
 
-    @TempDir
-    static Path tempDir;
+    private static final String DATABASE_NAME = "history-" + UUID.randomUUID();
+    private static Server server;
+    private static String jdbcUrl;
 
     public static class HistoryDatabaseProfile implements QuarkusTestProfile {
 
+        public HistoryDatabaseProfile() {
+            try {
+                startDatabase();
+            } catch (SQLException exception) {
+                throw new IllegalStateException("Could not start historical test database", exception);
+            }
+        }
+
         @Override
         public Map<String, String> getConfigOverrides() {
-            return Map.of("quarkus.datasource.jdbc.url", jdbcUrl());
+            return Map.of("quarkus.datasource.jdbc.url", jdbcUrl);
+        }
+    }
+
+    private static void startDatabase() throws SQLException {
+        server = Server.createTcpServer("-tcpPort", "0", "-tcpAllowOthers", "-ifNotExists").start();
+        jdbcUrl = "jdbc:h2:tcp://localhost:" + server.getPort() + "/mem:" + DATABASE_NAME
+                + ";DB_CLOSE_DELAY=-1";
+    }
+
+    @AfterAll
+    static void stopDatabase() {
+        if (server != null) {
+            server.stop();
         }
     }
 
@@ -73,7 +96,7 @@ class MonthlyWorkingTimeTargetHistoryIT {
     // JDBC arranges an otherwise unreachable historical state; every behavior assertion uses HTTP.
     private static void insertHistoricalTarget(long employeeId, String month, String weeklyHours)
             throws SQLException {
-        try (Connection connection = DriverManager.getConnection(jdbcUrl(), "sa", "sa");
+        try (Connection connection = DriverManager.getConnection(jdbcUrl, "sa", "sa");
                 PreparedStatement statement = connection.prepareStatement(
                         "insert into monthly_working_time_target"
                                 + " (employee_id, target_month, weekly_hours) values (?, ?, ?)")) {
@@ -82,10 +105,6 @@ class MonthlyWorkingTimeTargetHistoryIT {
             statement.setBigDecimal(3, new java.math.BigDecimal(weeklyHours));
             assertEquals(1, statement.executeUpdate());
         }
-    }
-
-    private static String jdbcUrl() {
-        return "jdbc:h2:file:" + tempDir.resolve("history") + ";AUTO_SERVER=TRUE";
     }
 
     private static io.restassured.response.ValidatableResponse putTarget(
