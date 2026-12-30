@@ -36,9 +36,10 @@ function formatHours(hours: number | null): string {
 
 function shiftMonth(month: string, offset: number): string {
   const [year, monthNumber] = month.split('-').map(Number)
-  return new Date(Date.UTC(year!, monthNumber! - 1 + offset, 1))
-    .toISOString()
-    .slice(0, 7)
+  const monthIndex = year! * 12 + monthNumber! - 1 + offset
+  const shiftedYear = Math.floor(monthIndex / 12)
+  const shiftedMonth = (monthIndex % 12) + 1
+  return `${String(shiftedYear).padStart(4, '0')}-${String(shiftedMonth).padStart(2, '0')}`
 }
 
 async function loadMonth(month?: string): Promise<void> {
@@ -151,19 +152,29 @@ async function saveTarget(row: EmployeeRow): Promise<void> {
     return
   }
 
+  const submittedDraft = row.draft
+  const mutationMonth = monthView.value.month
+  const mutationLoadSequence = loadSequence
   row.saving = true
   try {
     const saved = await saveMonthlyWorkingTimeTarget(
       row.employee.id,
-      monthView.value.month,
+      mutationMonth,
       validatedHours,
     )
+    if (loadSequence !== mutationLoadSequence) {
+      return
+    }
     row.savedHours = saved.weeklyHours
     row.employee.weeklyHours = saved.weeklyHours
-    row.draft = formatHours(saved.weeklyHours)
+    if (row.draft === submittedDraft) {
+      row.draft = formatHours(saved.weeklyHours)
+    }
     successMessage.value = `Weekly hours saved for ${row.employee.firstName} ${row.employee.lastName}.`
   } catch {
-    row.error = 'The weekly hours could not be saved.'
+    if (loadSequence === mutationLoadSequence) {
+      row.error = 'The weekly hours could not be saved.'
+    }
   } finally {
     row.saving = false
   }
@@ -173,17 +184,27 @@ async function removeTarget(row: EmployeeRow): Promise<void> {
   if (row.saving || row.removing || monthView.value === null) {
     return
   }
+  const submittedDraft = row.draft
+  const mutationMonth = monthView.value.month
+  const mutationLoadSequence = loadSequence
   row.error = ''
   successMessage.value = ''
   row.removing = true
   try {
-    await removeMonthlyWorkingTimeTarget(row.employee.id, monthView.value.month)
+    await removeMonthlyWorkingTimeTarget(row.employee.id, mutationMonth)
+    if (loadSequence !== mutationLoadSequence) {
+      return
+    }
     row.savedHours = null
     row.employee.weeklyHours = null
-    row.draft = ''
+    if (row.draft === submittedDraft) {
+      row.draft = ''
+    }
     successMessage.value = `Weekly hours target removed for ${row.employee.firstName} ${row.employee.lastName}.`
   } catch {
-    row.error = 'The weekly hours target could not be removed.'
+    if (loadSequence === mutationLoadSequence) {
+      row.error = 'The weekly hours target could not be removed.'
+    }
   } finally {
     row.removing = false
   }

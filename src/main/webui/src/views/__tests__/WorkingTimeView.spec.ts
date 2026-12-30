@@ -350,4 +350,174 @@ describe('WorkingTimeView', () => {
     ])
     expect(wrapper.get('.target-value').text()).toBe('40')
   })
+
+  it('preserves a newer draft when an earlier save finishes', async () => {
+    let resolveSave: ((response: Response) => void) | undefined
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(currentMonthView))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveSave = resolve
+        }),
+      )
+    const wrapper = mount(WorkingTimeView)
+    await flushPromises()
+    const input = wrapper.findAll('.hours-input')[2]!
+
+    await input.setValue('42')
+    await wrapper.findAll('.save-target')[2]!.trigger('click')
+    await input.setValue('45')
+    resolveSave?.(
+      jsonResponse({ employeeId: 3, month: '2026-12', weeklyHours: 42 }),
+    )
+    await flushPromises()
+
+    expect((input.element as HTMLInputElement).value).toBe('45')
+    expect(wrapper.findAll('.target-value')[2]!.text()).toBe('42')
+
+    await wrapper.get('.next-month').trigger('click')
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      'Save or discard unsaved weekly hours before changing the month.',
+    )
+  })
+
+  it('preserves a newer draft when an earlier removal finishes', async () => {
+    let resolveRemoval: ((response: Response) => void) | undefined
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(currentMonthView))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveRemoval = resolve
+        }),
+      )
+    const wrapper = mount(WorkingTimeView)
+    await flushPromises()
+    const input = wrapper.findAll('.hours-input')[2]!
+
+    await wrapper.findAll('.remove-target')[1]!.trigger('click')
+    await input.setValue('45')
+    resolveRemoval?.(new Response(null, { status: 204 }))
+    await flushPromises()
+
+    expect((input.element as HTMLInputElement).value).toBe('45')
+    expect(wrapper.findAll('.target-value')[2]!.text()).toBe('Not configured')
+    await wrapper.get('.next-month').trigger('click')
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['success', 'failure'])(
+    'does not show a stale mutation %s after changing months',
+    async (outcome) => {
+      let resolveMutation: ((response: Response) => void) | undefined
+      vi.mocked(fetch)
+        .mockResolvedValueOnce(jsonResponse(currentMonthView))
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            resolveMutation = resolve
+          }),
+        )
+        .mockResolvedValueOnce(jsonResponse({ ...currentMonthView, month: '2027-01' }))
+      const wrapper = mount(WorkingTimeView)
+      await flushPromises()
+      await wrapper.findAll('.hours-input')[0]!.setValue('20')
+      await wrapper.findAll('.save-target')[0]!.trigger('click')
+      await wrapper.get('.next-month').trigger('click')
+      await wrapper.get('.discard-edits').trigger('click')
+      await wrapper.get('.next-month').trigger('click')
+      await flushPromises()
+
+      resolveMutation?.(
+        outcome === 'success'
+          ? jsonResponse({ employeeId: 1, month: '2026-12', weeklyHours: 20 })
+          : jsonResponse({ message: 'error' }, 500),
+      )
+      await flushPromises()
+
+      expect((wrapper.get('#target-month').element as HTMLInputElement).value).toBe('2027-01')
+      expect(wrapper.find('[role="status"]').exists()).toBe(false)
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    },
+  )
+
+  it.each([
+    { month: '0001-01', offset: 1, expected: '0001-02' },
+    { month: '0099-12', offset: 1, expected: '0100-01' },
+    { month: '0100-01', offset: -1, expected: '0099-12' },
+  ])('navigates correctly from valid early year $month', async ({ month, offset, expected }) => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse({ ...currentMonthView, month }))
+      .mockResolvedValueOnce(jsonResponse({ ...currentMonthView, month: expected }))
+    const wrapper = mount(WorkingTimeView)
+    await flushPromises()
+
+    await wrapper.get(offset === 1 ? '.next-month' : '.previous-month').trigger('click')
+    await flushPromises()
+
+    expect(fetch).toHaveBeenLastCalledWith(
+      `/api/monthly-working-time-targets?month=${expected}`,
+    )
+    expect((wrapper.get('#target-month').element as HTMLInputElement).value).toBe(expected)
+  })
+
+  it('ignores an old mutation after leaving and returning to the same month', async () => {
+    let resolveSave: ((response: Response) => void) | undefined
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(currentMonthView))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveSave = resolve
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ ...currentMonthView, month: '2027-01' }))
+      .mockResolvedValueOnce(jsonResponse(currentMonthView))
+    const wrapper = mount(WorkingTimeView)
+    await flushPromises()
+
+    await wrapper.findAll('.save-target')[2]!.trigger('click')
+    await wrapper.get('.next-month').trigger('click')
+    await flushPromises()
+    await wrapper.get('.previous-month').trigger('click')
+    await flushPromises()
+    resolveSave?.(
+      jsonResponse({ employeeId: 3, month: '2026-12', weeklyHours: 37.5 }),
+    )
+    await flushPromises()
+
+    expect((wrapper.get('#target-month').element as HTMLInputElement).value).toBe('2026-12')
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('ignores an old mutation that finishes while the next month is loading', async () => {
+    let resolveSave: ((response: Response) => void) | undefined
+    let resolveNextMonth: ((response: Response) => void) | undefined
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(currentMonthView))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveSave = resolve
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveNextMonth = resolve
+        }),
+      )
+    const wrapper = mount(WorkingTimeView)
+    await flushPromises()
+
+    await wrapper.findAll('.save-target')[2]!.trigger('click')
+    await wrapper.get('.next-month').trigger('click')
+    resolveSave?.(
+      jsonResponse({ employeeId: 3, month: '2026-12', weeklyHours: 37.5 }),
+    )
+    await flushPromises()
+    resolveNextMonth?.(jsonResponse({ ...currentMonthView, month: '2027-01' }))
+    await flushPromises()
+
+    expect((wrapper.get('#target-month').element as HTMLInputElement).value).toBe('2027-01')
+    expect(wrapper.find('[role="status"]').exists()).toBe(false)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
 })
