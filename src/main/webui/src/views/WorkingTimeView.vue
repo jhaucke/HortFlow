@@ -18,6 +18,13 @@ interface EmployeeRow {
   removing: boolean
 }
 
+interface MutationFeedback {
+  row: EmployeeRow
+  viewSequence: number
+  message: string
+  error: string
+}
+
 const monthView = ref<MonthView | null>(null)
 const rows = ref<EmployeeRow[]>([])
 const selectedMonth = ref('')
@@ -26,6 +33,8 @@ const navigationError = ref('')
 const loadError = ref('')
 const isLoading = ref(true)
 let loadSequence = 0
+let displayedLoadSequence = 0
+const pendingMutationFeedback = ref<MutationFeedback>()
 const hasUnsavedEdits = computed(() =>
   rows.value.some((row) => row.draft !== formatHours(row.savedHours)),
 )
@@ -47,11 +56,14 @@ async function loadMonth(month?: string): Promise<void> {
   isLoading.value = true
   loadError.value = ''
   successMessage.value = ''
+  pendingMutationFeedback.value = undefined
   try {
     const loadedMonth = await getMonthView(month)
     if (sequence !== loadSequence) {
       return
     }
+    displayedLoadSequence = sequence
+    pendingMutationFeedback.value = undefined
     monthView.value = loadedMonth
     rows.value = loadedMonth.employees.map((employee) => ({
       employee,
@@ -65,6 +77,7 @@ async function loadMonth(month?: string): Promise<void> {
   } catch {
     if (sequence === loadSequence) {
       loadError.value = 'The working time month could not be loaded.'
+      settlePendingMutationFeedback()
     }
   } finally {
     if (sequence === loadSequence) {
@@ -159,7 +172,7 @@ async function saveTarget(row: EmployeeRow): Promise<void> {
 
   const submittedDraft = row.draft
   const mutationMonth = monthView.value.month
-  const mutationLoadSequence = loadSequence
+  const mutationLoadSequence = displayedLoadSequence
   row.saving = true
   try {
     const saved = await saveMonthlyWorkingTimeTarget(
@@ -167,7 +180,7 @@ async function saveTarget(row: EmployeeRow): Promise<void> {
       mutationMonth,
       validatedHours,
     )
-    if (loadSequence !== mutationLoadSequence) {
+    if (displayedLoadSequence !== mutationLoadSequence) {
       return
     }
     row.savedHours = saved.weeklyHours
@@ -175,11 +188,15 @@ async function saveTarget(row: EmployeeRow): Promise<void> {
     if (row.draft === submittedDraft) {
       row.draft = formatHours(saved.weeklyHours)
     }
-    successMessage.value = `Weekly hours saved for ${row.employee.firstName} ${row.employee.lastName}.`
+    showMutationFeedback(row, mutationLoadSequence, {
+      message: `Weekly hours saved for ${row.employee.firstName} ${row.employee.lastName}.`,
+      error: '',
+    })
   } catch {
-    if (loadSequence === mutationLoadSequence) {
-      row.error = 'The weekly hours could not be saved.'
-    }
+    showMutationFeedback(row, mutationLoadSequence, {
+      message: '',
+      error: 'The weekly hours could not be saved.',
+    })
   } finally {
     row.saving = false
   }
@@ -191,13 +208,13 @@ async function removeTarget(row: EmployeeRow): Promise<void> {
   }
   const submittedDraft = row.draft
   const mutationMonth = monthView.value.month
-  const mutationLoadSequence = loadSequence
+  const mutationLoadSequence = displayedLoadSequence
   row.error = ''
   successMessage.value = ''
   row.removing = true
   try {
     await removeMonthlyWorkingTimeTarget(row.employee.id, mutationMonth)
-    if (loadSequence !== mutationLoadSequence) {
+    if (displayedLoadSequence !== mutationLoadSequence) {
       return
     }
     row.savedHours = null
@@ -205,14 +222,43 @@ async function removeTarget(row: EmployeeRow): Promise<void> {
     if (row.draft === submittedDraft) {
       row.draft = ''
     }
-    successMessage.value = `Weekly hours target removed for ${row.employee.firstName} ${row.employee.lastName}.`
+    showMutationFeedback(row, mutationLoadSequence, {
+      message: `Weekly hours target removed for ${row.employee.firstName} ${row.employee.lastName}.`,
+      error: '',
+    })
   } catch {
-    if (loadSequence === mutationLoadSequence) {
-      row.error = 'The weekly hours target could not be removed.'
-    }
+    showMutationFeedback(row, mutationLoadSequence, {
+      message: '',
+      error: 'The weekly hours target could not be removed.',
+    })
   } finally {
     row.removing = false
   }
+}
+
+function settlePendingMutationFeedback(): void {
+  const feedback = pendingMutationFeedback.value
+  if (feedback?.viewSequence === displayedLoadSequence) {
+    successMessage.value = feedback.message
+    feedback.row.error = feedback.error
+  }
+  pendingMutationFeedback.value = undefined
+}
+
+function showMutationFeedback(
+  row: EmployeeRow,
+  viewSequence: number,
+  feedback: { message: string; error: string },
+): void {
+  if (viewSequence !== displayedLoadSequence) {
+    return
+  }
+  if (isLoading.value) {
+    pendingMutationFeedback.value = { row, viewSequence, ...feedback }
+    return
+  }
+  successMessage.value = feedback.message
+  row.error = feedback.error
 }
 
 onMounted(() => loadMonth())
@@ -269,6 +315,7 @@ onMounted(() => loadMonth())
             class="hours-input"
             type="text"
             inputmode="decimal"
+            :disabled="isLoading"
             :aria-label="`Weekly hours for ${row.employee.firstName} ${row.employee.lastName}`"
           />
           <button

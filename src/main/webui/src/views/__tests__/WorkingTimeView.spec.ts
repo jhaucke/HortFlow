@@ -560,4 +560,54 @@ describe('WorkingTimeView', () => {
     expect(wrapper.get('[role="alert"]').text()).toBe('Enter a valid month in YYYY-MM format.')
     expect((wrapper.get('#target-month').element as HTMLInputElement).value).toBe(month)
   })
+
+  it('disables old-row hours inputs while the next month is loading', async () => {
+    let resolveNextMonth: ((response: Response) => void) | undefined
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(currentMonthView))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveNextMonth = resolve
+        }),
+      )
+    const wrapper = mount(WorkingTimeView)
+    await flushPromises()
+
+    await wrapper.get('.next-month').trigger('click')
+    expect(
+      wrapper.findAll('.hours-input').every((input) => input.attributes('disabled') !== undefined),
+    ).toBe(true)
+
+    resolveNextMonth?.(jsonResponse({ ...currentMonthView, month: '2027-01' }))
+    await flushPromises()
+    expect(
+      wrapper.findAll('.hours-input').every((input) => input.attributes('disabled') === undefined),
+    ).toBe(true)
+  })
+
+  it('keeps mutation outcomes when the requested month fails to load', async () => {
+    let resolveSave: ((response: Response) => void) | undefined
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(currentMonthView))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveSave = resolve
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ message: 'error' }, 500))
+    const wrapper = mount(WorkingTimeView)
+    await flushPromises()
+
+    await wrapper.findAll('.save-target')[2]!.trigger('click')
+    await wrapper.get('.next-month').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[role="alert"]').text()).toBe('The working time month could not be loaded.')
+
+    resolveSave?.(jsonResponse({ employeeId: 3, month: '2026-12', weeklyHours: 37.5 }))
+    await flushPromises()
+
+    expect((wrapper.get('#target-month').element as HTMLInputElement).value).toBe('2026-12')
+    expect(wrapper.findAll('.target-value')[2]!.text()).toBe('37.5')
+    expect(wrapper.get('[role="status"]').text()).toBe('Weekly hours saved for Alan Turing.')
+  })
 })
