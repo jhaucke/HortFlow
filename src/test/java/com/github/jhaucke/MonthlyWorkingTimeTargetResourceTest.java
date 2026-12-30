@@ -1,5 +1,6 @@
 package com.github.jhaucke;
 
+import io.quarkus.test.junit.DisabledOnIntegrationTest;
 import io.quarkus.test.junit.QuarkusTest;
 import io.restassured.http.ContentType;
 import io.restassured.response.Response;
@@ -101,9 +102,7 @@ class MonthlyWorkingTimeTargetResourceTest {
                 org.junit.jupiter.params.provider.Arguments.of("0", 0.0),
                 org.junit.jupiter.params.provider.Arguments.of("50", 50.0),
                 org.junit.jupiter.params.provider.Arguments.of("0.01", 0.01),
-                org.junit.jupiter.params.provider.Arguments.of("49.99", 49.99),
-                org.junit.jupiter.params.provider.Arguments.of("1e1", 10.0),
-                org.junit.jupiter.params.provider.Arguments.of("1.23e1", 12.3));
+                org.junit.jupiter.params.provider.Arguments.of("49.99", 49.99));
     }
 
     static Stream<String> invalidTargetRequests() {
@@ -116,6 +115,9 @@ class MonthlyWorkingTimeTargetResourceTest {
                 "{\"weeklyHours\":50.01}",
                 "{\"weeklyHours\":1.001}",
                 "{\"weeklyHours\":1.2345}",
+                "{\"weeklyHours\":1.230}",
+                "{\"weeklyHours\":1.2300}",
+                "{\"weeklyHours\":0.000}",
                 "{\"weeklyHours\":0.0100000000000000000000000000000000000001}",
                 "{\"weeklyHours\":1e2}",
                 "{\"weeklyHours\":1e-3}",
@@ -366,6 +368,7 @@ class MonthlyWorkingTimeTargetResourceTest {
     }
 
     @Test
+    @DisabledOnIntegrationTest("Covered by the isolated packaged historical-target test")
     void shouldRetainHistoricalTargetAndProtectEmployeeAfterMonthChanges() {
         long id = createEmployee("Ada", "Lovelace");
         String month = YearMonth.now().toString();

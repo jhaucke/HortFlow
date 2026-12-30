@@ -53,28 +53,18 @@ public class EmployeeMonthlyWorkingTimeTargetResource {
             @PathParam("id") long id,
             @PathParam("month") String month,
             @Valid @NotNull WeeklyHoursRequest request) {
-        YearMonth currentMonth = YearMonth.now(clock);
-        YearMonth selectedMonth = MonthlyWorkingTimeTargetResource.parseMonth(month);
-        Employee employee = Employee.findById(id);
-        if (employee == null) {
-            throw new NotFoundException();
-        }
-        if (selectedMonth.isBefore(currentMonth)) {
-            throw new BadRequestException();
-        }
-        MonthlyWorkingTimeTarget target = MonthlyWorkingTimeTarget.find(
-                "employee = ?1 and targetMonth = ?2", employee, selectedMonth.toString())
-                .firstResult();
+        Employee employee = findEditableEmployee(id, month);
+        MonthlyWorkingTimeTarget target = findTarget(employee, month);
         boolean created = target == null;
         if (target == null) {
             target = new MonthlyWorkingTimeTarget();
             target.employee = employee;
-            target.targetMonth = selectedMonth.toString();
+            target.targetMonth = month;
         }
         target.weeklyHours = request.weeklyHours();
         target.persist();
         return Response.status(created ? Response.Status.CREATED : Response.Status.OK)
-                .entity(new TargetView(id, selectedMonth.toString(), target.weeklyHours))
+                .entity(new TargetView(id, month, target.weeklyHours))
                 .build();
     }
 
@@ -82,22 +72,29 @@ public class EmployeeMonthlyWorkingTimeTargetResource {
     @Path("/{month}")
     @Transactional
     public Response delete(@PathParam("id") long id, @PathParam("month") String month) {
-        YearMonth currentMonth = YearMonth.now(clock);
+        Employee employee = findEditableEmployee(id, month);
+        MonthlyWorkingTimeTarget target = findTarget(employee, month);
+        if (target != null) {
+            target.delete();
+        }
+        return Response.noContent().build();
+    }
+
+    private Employee findEditableEmployee(long id, String month) {
         YearMonth selectedMonth = MonthlyWorkingTimeTargetResource.parseMonth(month);
         Employee employee = Employee.findById(id);
         if (employee == null) {
             throw new NotFoundException();
         }
-        if (selectedMonth.isBefore(currentMonth)) {
+        if (selectedMonth.isBefore(YearMonth.now(clock))) {
             throw new BadRequestException();
         }
-        MonthlyWorkingTimeTarget target = MonthlyWorkingTimeTarget.find(
-                "employee = ?1 and targetMonth = ?2", employee, selectedMonth.toString())
-                .firstResult();
-        if (target != null) {
-            target.delete();
-        }
-        return Response.noContent().build();
+        return employee;
+    }
+
+    private static MonthlyWorkingTimeTarget findTarget(Employee employee, String month) {
+        return MonthlyWorkingTimeTarget.find(
+                "employee = ?1 and targetMonth = ?2", employee, month).firstResult();
     }
 
     public record WeeklyHoursRequest(
@@ -110,7 +107,8 @@ public class EmployeeMonthlyWorkingTimeTargetResource {
             return weeklyHours != null
                     && weeklyHours.signum() >= 0
                     && weeklyHours.compareTo(BigDecimal.valueOf(50)) <= 0
-                    && weeklyHours.stripTrailingZeros().scale() <= 2;
+                    && weeklyHours.scale() >= 0
+                    && weeklyHours.scale() <= 2;
         }
     }
 
