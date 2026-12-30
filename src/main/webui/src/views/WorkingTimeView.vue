@@ -19,8 +19,6 @@ interface EmployeeRow {
 }
 
 interface MutationFeedback {
-  row: EmployeeRow
-  viewSequence: number
   message: string
   error: string
 }
@@ -34,7 +32,7 @@ const loadError = ref('')
 const isLoading = ref(true)
 let loadSequence = 0
 let displayedLoadSequence = 0
-const pendingMutationFeedback = ref<MutationFeedback>()
+const pendingMutationFeedback = new Map<number, Map<EmployeeRow, MutationFeedback>>()
 const hasUnsavedEdits = computed(() =>
   rows.value.some((row) => row.draft !== formatHours(row.savedHours)),
 )
@@ -56,14 +54,13 @@ async function loadMonth(month?: string): Promise<void> {
   isLoading.value = true
   loadError.value = ''
   successMessage.value = ''
-  pendingMutationFeedback.value = undefined
   try {
     const loadedMonth = await getMonthView(month)
     if (sequence !== loadSequence) {
       return
     }
     displayedLoadSequence = sequence
-    pendingMutationFeedback.value = undefined
+    pendingMutationFeedback.clear()
     monthView.value = loadedMonth
     rows.value = loadedMonth.employees.map((employee) => ({
       employee,
@@ -237,24 +234,31 @@ async function removeTarget(row: EmployeeRow): Promise<void> {
 }
 
 function settlePendingMutationFeedback(): void {
-  const feedback = pendingMutationFeedback.value
-  if (feedback?.viewSequence === displayedLoadSequence) {
-    successMessage.value = feedback.message
-    feedback.row.error = feedback.error
+  const feedbackByRow = pendingMutationFeedback.get(displayedLoadSequence)
+  pendingMutationFeedback.delete(displayedLoadSequence)
+  if (feedbackByRow === undefined) {
+    return
   }
-  pendingMutationFeedback.value = undefined
+  for (const [row, feedback] of feedbackByRow) {
+    row.error = feedback.error
+    if (feedback.message) {
+      successMessage.value = feedback.message
+    }
+  }
 }
 
 function showMutationFeedback(
   row: EmployeeRow,
   viewSequence: number,
-  feedback: { message: string; error: string },
+  feedback: MutationFeedback,
 ): void {
   if (viewSequence !== displayedLoadSequence) {
     return
   }
   if (isLoading.value) {
-    pendingMutationFeedback.value = { row, viewSequence, ...feedback }
+    const feedbackByRow = pendingMutationFeedback.get(viewSequence) ?? new Map()
+    feedbackByRow.set(row, feedback)
+    pendingMutationFeedback.set(viewSequence, feedbackByRow)
     return
   }
   successMessage.value = feedback.message

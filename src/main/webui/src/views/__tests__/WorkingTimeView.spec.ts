@@ -610,4 +610,91 @@ describe('WorkingTimeView', () => {
     expect(wrapper.findAll('.target-value')[2]!.text()).toBe('37.5')
     expect(wrapper.get('[role="status"]').text()).toBe('Weekly hours saved for Alan Turing.')
   })
+
+  it('retains deferred feedback across repeated navigation that ultimately fails', async () => {
+    let resolveSave: ((response: Response) => void) | undefined
+    let resolveSecondMonth: ((response: Response) => void) | undefined
+    let resolveThirdMonth: ((response: Response) => void) | undefined
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(currentMonthView))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveSave = resolve
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveSecondMonth = resolve
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveThirdMonth = resolve
+        }),
+      )
+    const wrapper = mount(WorkingTimeView)
+    await flushPromises()
+
+    await wrapper.findAll('.save-target')[2]!.trigger('click')
+    await wrapper.get('.next-month').trigger('click')
+    resolveSave?.(jsonResponse({ employeeId: 3, month: '2026-12', weeklyHours: 37.5 }))
+    await flushPromises()
+    await wrapper.get('#target-month').setValue('2027-02')
+    resolveSecondMonth?.(jsonResponse({ ...currentMonthView, month: '2027-01' }))
+    resolveThirdMonth?.(jsonResponse({ message: 'error' }, 500))
+    await flushPromises()
+
+    expect((wrapper.get('#target-month').element as HTMLInputElement).value).toBe('2026-12')
+    expect(wrapper.get('[role="status"]').text()).toBe('Weekly hours saved for Alan Turing.')
+  })
+
+  it('retains feedback for concurrent row failures when navigation fails', async () => {
+    let resolveFirstSave: ((response: Response) => void) | undefined
+    let resolveSecondSave: ((response: Response) => void) | undefined
+    let rejectMonthLoad: ((response: Response) => void) | undefined
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(currentMonthView))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveFirstSave = resolve
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveSecondSave = resolve
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          rejectMonthLoad = resolve
+        }),
+      )
+    const wrapper = mount(WorkingTimeView)
+    await flushPromises()
+
+    await wrapper.findAll('.save-target')[1]!.trigger('click')
+    await wrapper.findAll('.save-target')[2]!.trigger('click')
+    await wrapper.get('.next-month').trigger('click')
+    resolveFirstSave?.(jsonResponse({ message: 'first error' }, 500))
+    resolveSecondSave?.(jsonResponse({ message: 'second error' }, 500))
+    await flushPromises()
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+
+    rejectMonthLoad?.(jsonResponse({ message: 'error' }, 500))
+    await flushPromises()
+
+    expect(wrapper.findAll('[role="alert"]').map((alert) => alert.text())).toEqual(
+      expect.arrayContaining([
+        'The working time month could not be loaded.',
+        'The weekly hours could not be saved.',
+      ]),
+    )
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(3)
+    expect(wrapper.findAll('.employee-card')[1]!.get('[role="alert"]').text()).toBe(
+      'The weekly hours could not be saved.',
+    )
+    expect(wrapper.findAll('.employee-card')[2]!.get('[role="alert"]').text()).toBe(
+      'The weekly hours could not be saved.',
+    )
+  })
 })
