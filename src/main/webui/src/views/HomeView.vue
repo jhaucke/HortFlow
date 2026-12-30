@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import { RouterLink } from 'vue-router'
 import {
   createEmployee,
   deleteEmployee,
+  EmployeeRequestError,
   listEmployees,
   updateEmployee,
   type Employee,
@@ -47,8 +49,11 @@ async function confirmDelete(): Promise<void> {
     deletedEmployeeIds.add(employee.id)
     employees.value = employees.value.filter((existing) => existing.id !== employee.id)
     deletingEmployee.value = null
-  } catch {
-    deletionError.value = 'The employee could not be deleted.'
+  } catch (error) {
+    deletionError.value =
+      error instanceof EmployeeRequestError && error.status === 409
+        ? 'This employee cannot be deleted because retained monthly working-time targets prevent deletion.'
+        : 'The employee could not be deleted.'
   } finally {
     isDeleting.value = false
   }
@@ -176,6 +181,10 @@ onMounted(loadEmployees)
       <p class="eyebrow">Employee administration</p>
       <h1 id="page-title">HortFlow</h1>
       <p class="intro">Maintain the people available for after-school care roster planning.</p>
+      <nav aria-label="Main navigation">
+        <RouterLink to="/" class="employee-administration-link">Employee administration</RouterLink>
+        <RouterLink to="/working-time" class="working-time-link">Working time</RouterLink>
+      </nav>
     </section>
 
     <section class="employee-form" aria-labelledby="employee-form-title">
@@ -326,6 +335,27 @@ h1 {
   margin-top: 0.85rem;
   color: var(--color-text-muted);
   font-size: 1.05rem;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+nav a {
+  padding: 0.65rem 1rem;
+  border-radius: 10px;
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+nav a.router-link-active {
+  color: var(--color-button-text);
+  background: var(--color-accent);
 }
 
 .employee-form,

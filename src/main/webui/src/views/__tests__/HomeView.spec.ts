@@ -1,6 +1,9 @@
-import { flushPromises, mount } from '@vue/test-utils'
+import { config, flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import App from '../../App.vue'
 import HomeView from '../HomeView.vue'
+import WorkingTimeView from '../WorkingTimeView.vue'
 
 const existingEmployees = [
   { id: 1, firstName: 'Ada', lastName: 'Lovelace' },
@@ -16,10 +19,12 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 describe('HomeView', () => {
   beforeEach(() => {
+    config.global.stubs = { RouterLink: RouterLinkStub }
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(existingEmployees)))
   })
 
   afterEach(() => {
+    config.global.stubs = {}
     vi.unstubAllGlobals()
   })
 
@@ -833,5 +838,61 @@ describe('HomeView', () => {
     expect(wrapper.findAll('.employee-card')).toHaveLength(2)
     expect((wrapper.get('#first-name').element as HTMLInputElement).value).toBe('Alan')
     expect((wrapper.get('#last-name').element as HTMLInputElement).value).toBe('Turing')
+  })
+
+  it('explains when retained monthly targets prevent employee deletion', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(existingEmployees))
+      .mockResolvedValueOnce(new Response(null, { status: 409 }))
+    const wrapper = mount(HomeView)
+    await flushPromises()
+    await wrapper.findAll('.delete-employee')[0]!.trigger('click')
+
+    await wrapper.get('.confirm-delete').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      'This employee cannot be deleted because retained monthly working-time targets prevent deletion.',
+    )
+    expect(wrapper.findAll('.employee-name').map((employee) => employee.text())).toEqual([
+      'Ada Lovelace',
+      'Grace Hopper',
+    ])
+  })
+
+  it('navigates between Employee administration and Working time', async () => {
+    config.global.stubs = {}
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/', component: HomeView },
+        { path: '/working-time', component: WorkingTimeView },
+      ],
+    })
+    await router.push('/')
+    await router.isReady()
+    vi.mocked(fetch).mockImplementation((input) =>
+      Promise.resolve(
+        jsonResponse(
+          input === '/api/employees'
+            ? existingEmployees
+            : { month: '2026-12', editable: true, employees: [] },
+        ),
+      ),
+    )
+    const wrapper = mount(App, { global: { plugins: [router] } })
+    await flushPromises()
+
+    expect(wrapper.get('.working-time-link').attributes('href')).toBe('/working-time')
+    await wrapper.get('.working-time-link').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/working-time')
+    expect(wrapper.get('h1').text()).toBe('Working time')
+    expect(fetch).toHaveBeenLastCalledWith('/api/monthly-working-time-targets')
+
+    await wrapper.get('.employee-administration-link').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/')
+    expect(wrapper.get('.eyebrow').text()).toBe('Employee administration')
   })
 })
