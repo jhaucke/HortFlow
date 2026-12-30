@@ -66,6 +66,9 @@ public class EmployeeResource {
         if (employee == null) {
             throw new NotFoundException();
         }
+        if (MonthlyWorkingTimeTarget.count("employee", employee) > 0) {
+            return Response.status(Response.Status.CONFLICT).build();
+        }
         employee.delete();
         return Response.noContent().build();
     }
