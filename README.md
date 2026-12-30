@@ -44,6 +44,12 @@ Useful addresses in development mode:
 
 To stop the application, enter `q` in the Quarkus terminal or press `Ctrl+C`.
 
+The server timezone defaults to the JVM default timezone. To use a different IANA timezone for current-month calculation and past-month editing rules, set `hortflow.time-zone`, for example through the `HORTFLOW_TIME_ZONE` environment variable or in `src/main/resources/application.properties`:
+
+```properties
+hortflow.time-zone=Europe/Berlin
+```
+
 ## Employee administration
 
 The home page contains:
@@ -125,7 +131,7 @@ A Monthly Working-Time Target stores one Employee's agreed weekly hours for one 
 
 Weekly hours must be a JSON number from **0 through 50 inclusive**, with **at most two decimal places**. Negative values, values above 50, excessive precision (including trailing zeros beyond two decimal places), and missing or non-numeric values are rejected. Months use strict **`YYYY-MM`** format with a year greater than `0000` and a month from `01` through `12`; malformed, impossible, and missing required months are rejected. There is no future-month horizon.
 
-The current month is determined from the server-local date and JVM default timezone, not the browser timezone. Error responses use HTTP status codes; this API does not define a common error-response body.
+The current month is determined from the server-local date and the configured `hortflow.time-zone`, defaulting to the JVM default timezone when the setting is absent or blank. It does not use the browser timezone. Error responses use HTTP status codes; this API does not define a common error-response body.
 
 #### Get the current or selected month
 
@@ -223,7 +229,7 @@ npm run test:unit -- --run
 npm run lint
 ```
 
-The backend HTTP tests cover Employee creation, editing, and deletion, trimming, persistence, deterministic ordering, duplicate names, validation, and unknown IDs. Monthly Working-Time Target tests cover current/selected/past/future months, creation and replacement, idempotent removal, validation boundaries and strict months, missing versus zero, ordering, independent months, historical retention, and Employee deletion protection. The frontend component tests cover Employee administration and the Working time workflow, including month navigation, explicit save/remove, read-only history, unsaved-edit protection, stale responses, validation, request failures, and loading/empty/error/success states. Packaged integration tests reuse the HTTP coverage with an explicitly isolated in-memory database.
+The backend HTTP tests cover Employee creation, editing, and deletion, trimming, persistence, deterministic ordering, duplicate names, validation, and unknown IDs. Monthly Working-Time Target tests cover current/selected/past/future months, configured server timezones, creation and replacement, idempotent removal, validation boundaries and strict months, missing versus zero, ordering, independent months, historical retention, and Employee deletion protection. The frontend component tests cover Employee administration and the Working time workflow, including month navigation, explicit save/remove, read-only history, unsaved-edit protection, stale responses, validation, request failures, and loading/empty/error/success states. Packaged integration tests reuse the HTTP coverage with an explicitly isolated in-memory database.
 
 Run the packaged integration tests explicitly with:
 
@@ -297,7 +303,8 @@ src/test/java/com/github/jhaucke/
 ├── EmployeeResourceIT.java                   # Packaged Employee integration tests
 ├── MonthlyWorkingTimeTargetResourceTest.java # Target REST and persistence tests
 ├── MonthlyWorkingTimeTargetResourceIT.java   # Packaged Target integration tests
-└── MonthlyWorkingTimeTargetHistoryIT.java    # Packaged historical-retention tests
+├── MonthlyWorkingTimeTargetHistoryIT.java    # Packaged historical-retention tests
+└── MonthlyWorkingTimeTargetTimeZoneTest.java # Configured-timezone HTTP test
 ```
 
 ## Developing the frontend without Quarkus
