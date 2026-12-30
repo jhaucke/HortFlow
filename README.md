@@ -2,6 +2,8 @@
 
 HortFlow is a small full-stack application for after-school care staff planning. A Roster Coordinator can add, edit, and permanently delete Employees with first and last names through the Vue user interface and see them in a persistent list ordered by last name, first name, and ID. Employees are saved through a Quarkus REST API in an H2 database and remain available after a restart.
 
+A separate **Working time** view maintains each Employee's Monthly Working-Time Targets. A target is the **agreed hours per week** for an Employee in a specific `YYYY-MM` calendar month. It is not a monthly total, actual hours worked, an availability statement, or a Roster. The same value applies to the whole month; HortFlow does not prorate it, vary it by week, or calculate a monthly total.
+
 ## Technology stack
 
 - **Backend:** Java 25, Quarkus 3.40, Quarkus REST, Hibernate ORM with Panache, Bean Validation
@@ -30,13 +32,15 @@ Quarkus also starts the Vite development server through Quinoa. The application 
 
 Useful addresses in development mode:
 
-| Address                               | Purpose                 |
-| ------------------------------------- | ----------------------- |
-| <http://localhost:8080>               | HortFlow user interface |
-| <http://localhost:8080/api/employees> | Employees REST API      |
-| <http://localhost:8080/q/dev/>        | Quarkus Dev UI          |
-| <http://localhost:8080/q/swagger-ui/> | Swagger UI / OpenAPI    |
-| <http://localhost:8080/q/health/live> | Liveness check          |
+| Address                                                        | Purpose                            |
+| -------------------------------------------------------------- | ---------------------------------- |
+| <http://localhost:8080>                                        | HortFlow user interface            |
+| <http://localhost:8080/working-time>                           | Working time user interface        |
+| <http://localhost:8080/api/employees>                          | Employees REST API                 |
+| <http://localhost:8080/api/monthly-working-time-targets>       | Monthly Working-Time Targets API   |
+| <http://localhost:8080/q/dev/>                                 | Quarkus Dev UI                     |
+| <http://localhost:8080/q/swagger-ui/>                          | Swagger UI / OpenAPI               |
+| <http://localhost:8080/q/health/live>                          | Liveness check                     |
 
 To stop the application, enter `q` in the Quarkus terminal or press `Ctrl+C`.
 
@@ -53,9 +57,17 @@ The home page contains:
 
 When the page is opened or reloaded, the frontend calls `GET /api/employees`. Adding an Employee uses `POST /api/employees`, clears the form, and immediately inserts the Employee into the correct alphabetical position. Editing populates the same form; saving uses `PUT /api/employees/{id}`, updates and reorders the Employee immediately, and returns the form to add mode. Cancel discards the edit without changing the Employee. Failed saves preserve the displayed list and form.
 
-Deletion requires explicit confirmation identifying the Employee. Cancelling sends no mutation. A confirmed deletion uses `DELETE /api/employees/{id}` and immediately removes the Employee from the displayed list; failures show an error and preserve the list.
+Deletion requires explicit confirmation identifying the Employee. Cancelling sends no mutation. A confirmed deletion uses `DELETE /api/employees/{id}` and immediately removes the Employee from the displayed list; failures show an error and preserve the list. An Employee with any current or historical Monthly Working-Time Target cannot be deleted: the API returns **409 Conflict**, and the UI explains that the retained targets prevent deletion. Use [Working time](#working-time) to maintain current and future targets.
 
 Both names are required, trimmed, and limited to 100 characters. Employees with identical names are allowed. Authentication and roster planning are not included in this slice.
+
+## Working time
+
+Open **Working time** through the navigation on either the Employee administration page or the Working time page. The view initially requests the current server-local month, then provides **Previous**, **Next**, and a native month input for selecting any valid past or future `YYYY-MM` month.
+
+Every Employee appears in last-name, first-name, and ID order. **Not configured** means that no target exists for that Employee and month; a configured value of **0** is different and is displayed as `0`. For current and future months, enter weekly hours and use **Save** to create or replace only that Employee's target, or **Remove target** to delete it. Changes are not saved automatically. Past months are read-only and have no save or remove controls.
+
+Unsaved edits prevent month navigation until they are saved or discarded with **Discard edits**. The view also provides loading, empty, validation, request-error, and success feedback. See [Monthly Working-Time Target API](#monthly-working-time-target-api) for the underlying requests and validation rules.
 
 ## REST API
 
@@ -103,7 +115,80 @@ On success, the server responds with **200 OK** and the updated Employee. Names 
 curl -X DELETE http://localhost:8080/api/employees/1
 ```
 
-On success, the server permanently removes the Employee and responds with **204 No Content**. An unknown Employee ID returns **404 Not Found**.
+On success, the server permanently removes the Employee and responds with **204 No Content**. An unknown Employee ID returns **404 Not Found**. If the Employee has any current or historical targets, deletion returns **409 Conflict** and leaves the Employee and all targets intact; remove every current/future target first. Historical targets cannot be removed through this API, so an Employee with retained history remains protected from deletion.
+
+### Monthly Working-Time Target API
+
+A Monthly Working-Time Target stores one Employee's agreed weekly hours for one calendar month. There is at most one target per Employee/month. Months are independent: setting, replacing, or removing a target never copies, carries over, or changes another month. Renaming an Employee leaves targets attached to that Employee's identity, and a new Employee starts with no targets.
+
+**Not configured** (`weeklyHours: null`) means no target exists for that Employee/month. A configured zero (`weeklyHours: 0`) is a real target and is not the same as missing. Current and future months are editable. Past months are read-only: their targets remain available but cannot be replaced or removed. Targets are retained indefinitely, with no automatic archiving, expiry, or purge. Historical corrections are not part of the current feature; see [ADR 0001](docs/adr/0001-retain-monthly-working-time-target-history.md) for the retention and deletion trade-off.
+
+Weekly hours must be a JSON number from **0 through 50 inclusive**, with **at most two decimal places**. Negative values, values above 50, excessive precision (including trailing zeros beyond two decimal places), and missing or non-numeric values are rejected. Months use strict **`YYYY-MM`** format with a year greater than `0000` and a month from `01` through `12`; malformed, impossible, and missing required months are rejected. There is no future-month horizon.
+
+The current month is determined from the server-local date and JVM default timezone, not the browser timezone. Error responses use HTTP status codes; this API does not define a common error-response body.
+
+#### Get the current or selected month
+
+```bash
+# Current server-local month (month omitted)
+curl http://localhost:8080/api/monthly-working-time-targets
+
+# Explicitly selected month
+curl 'http://localhost:8080/api/monthly-working-time-targets?month=2027-01'
+```
+
+Both forms return **200 OK** with the selected `month`, a month-level `editable` flag (`false` for past months and `true` for current/future months), and every Employee ordered by last name, first name, then ID. Employees without a target are included.
+
+```json
+{
+  "month": "2027-01",
+  "editable": true,
+  "employees": [
+    {
+      "id": 1,
+      "firstName": "Ada",
+      "lastName": "Lovelace",
+      "weeklyHours": 37.5
+    },
+    {
+      "id": 2,
+      "firstName": "Grace",
+      "lastName": "Hopper",
+      "weeklyHours": null
+    }
+  ]
+}
+```
+
+An invalid explicit `month` returns **400 Bad Request**.
+
+#### Create or replace a target
+
+```bash
+curl -X PUT http://localhost:8080/api/employees/1/monthly-working-time-targets/2027-01 \
+  -H 'Content-Type: application/json' \
+  -d '{"weeklyHours":37.5}'
+```
+
+For a current or future month, `PUT` creates a missing target or replaces the existing target for that same Employee/month without creating revision history. Creation returns **201 Created**; replacement returns **200 OK**. Both return the saved target:
+
+```json
+{
+  "employeeId": 1,
+  "month": "2027-01",
+  "weeklyHours": 37.5
+}
+```
+
+Invalid weekly hours or months, a missing month, and attempts to modify a past month return **400 Bad Request**. An unknown Employee ID returns **404 Not Found**.
+
+#### Remove a target
+
+```bash
+curl -X DELETE http://localhost:8080/api/employees/1/monthly-working-time-targets/2027-01
+```
+
+For a current or future month, `DELETE` removes that Employee/month target and returns **204 No Content**. Removing an already-missing target also returns **204 No Content**. It does not affect any other month. An unknown Employee ID returns **404 Not Found**; an invalid or missing month and attempts to remove a past target return **400 Bad Request**.
 
 ## Database and Flyway
 
@@ -115,7 +200,7 @@ The configuration is located in `src/main/resources/application.properties`:
 - Flyway runs migrations at startup.
 - Hibernate does not modify the schema itself; schema changes are managed through Flyway.
 
-`V1__create_employee_table.sql` is the initial migration and creates the Employee table. Add new versioned migrations under `src/main/resources/db/migration/` for further schema changes; do not modify migrations that have already been applied or manually delete local H2 files.
+`V1__create_employee_table.sql` is the initial migration and creates the Employee table. `V2__create_monthly_working_time_target_table.sql` adds Monthly Working-Time Target persistence with a unique Employee/month constraint. Add new versioned migrations under `src/main/resources/db/migration/` for further schema changes; do not modify migrations that have already been applied or manually delete local H2 files.
 
 The local database is stored under `data/` and excluded from commits through `.gitignore`. While Quarkus is running, the H2 file is exclusively locked. Stop the application before accessing it directly with an external H2 tool.
 
@@ -138,7 +223,7 @@ npm run test:unit -- --run
 npm run lint
 ```
 
-The backend HTTP tests cover Employee creation, editing, and deletion, trimming, persistence, deterministic ordering, duplicate names, validation, and unknown IDs. The frontend component tests cover initial loading, creation, editing, deletion confirmation and cancellation, form clearing, alphabetical reordering, validation, request failures, and loading/empty/error states. Packaged integration tests reuse the HTTP coverage with an explicitly isolated in-memory database.
+The backend HTTP tests cover Employee creation, editing, and deletion, trimming, persistence, deterministic ordering, duplicate names, validation, and unknown IDs. Monthly Working-Time Target tests cover current/selected/past/future months, creation and replacement, idempotent removal, validation boundaries and strict months, missing versus zero, ordering, independent months, historical retention, and Employee deletion protection. The frontend component tests cover Employee administration and the Working time workflow, including month navigation, explicit save/remove, read-only history, unsaved-edit protection, stale responses, validation, request failures, and loading/empty/error/success states. Packaged integration tests reuse the HTTP coverage with an explicitly isolated in-memory database.
 
 Run the packaged integration tests explicitly with:
 
@@ -186,24 +271,33 @@ The executable is not code-signed. Windows SmartScreen may therefore display a w
 
 ```text
 src/main/java/com/github/jhaucke/
-├── Employee.java          # JPA/Panache entity
-├── EmployeeResource.java  # REST endpoints /api/employees
-└── MyLivenessCheck.java   # Health liveness check
+├── Employee.java                               # JPA/Panache entity
+├── EmployeeResource.java                       # REST endpoints /api/employees
+├── MonthlyWorkingTimeTarget.java               # Target JPA/Panache entity
+├── MonthlyWorkingTimeTargetResource.java       # Month-view GET endpoint
+├── EmployeeMonthlyWorkingTimeTargetResource.java # Target PUT/DELETE endpoints
+├── ClockProducer.java                          # Server-local current-month clock
+└── MyLivenessCheck.java                        # Health liveness check
 
 src/main/resources/
 ├── application.properties # Quarkus, Quinoa, H2, and Flyway configuration
 └── db/migration/          # Versioned database schemas
 
 src/main/webui/src/
-├── App.vue                # SPA shell
-├── router/                # Vue Router
-├── services/employeeApi.ts # HTTP access to the Employees API
-├── views/HomeView.vue     # Employee create/edit/delete form and list
-└── assets/                # Global styles and design tokens
+├── App.vue                                 # SPA shell
+├── router/                                 # Vue Router
+├── services/employeeApi.ts                 # HTTP access to the Employees API
+├── services/monthlyWorkingTimeTargetApi.ts # HTTP access to the Targets API
+├── views/HomeView.vue                      # Employee create/edit/delete form and list
+├── views/WorkingTimeView.vue               # Month-centric target maintenance
+└── assets/                                 # Global styles and design tokens
 
 src/test/java/com/github/jhaucke/
-├── EmployeeResourceTest.java # REST and persistence tests
-└── EmployeeResourceIT.java   # Integration test for the packaged artifact
+├── EmployeeResourceTest.java                 # Employee REST and persistence tests
+├── EmployeeResourceIT.java                   # Packaged Employee integration tests
+├── MonthlyWorkingTimeTargetResourceTest.java # Target REST and persistence tests
+├── MonthlyWorkingTimeTargetResourceIT.java   # Packaged Target integration tests
+└── MonthlyWorkingTimeTargetHistoryIT.java    # Packaged historical-retention tests
 ```
 
 ## Developing the frontend without Quarkus
@@ -214,6 +308,8 @@ Running Vite alone with `npm run dev` in `src/main/webui` serves port 5173 but d
 
 ## Further documentation
 
+- [Glossary](GLOSSARY.md)
+- [ADR 0001: Retain Monthly Working-Time Target history](docs/adr/0001-retain-monthly-working-time-target-history.md)
 - [Quarkus](https://quarkus.io/guides/)
 - [Hibernate ORM with Panache](https://quarkus.io/guides/hibernate-orm-panache)
 - [Flyway with Quarkus](https://quarkus.io/guides/flyway)
