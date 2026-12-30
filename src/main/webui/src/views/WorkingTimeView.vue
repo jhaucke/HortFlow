@@ -107,8 +107,13 @@ function navigateMonth(offset: number): void {
     navigationError.value = 'Save or discard unsaved weekly hours before changing the month.'
     return
   }
+  const month = shiftMonth(selectedMonth.value, offset)
+  if (!isValidMonth(month)) {
+    navigationError.value = 'Enter a valid month in YYYY-MM format.'
+    return
+  }
   navigationError.value = ''
-  void selectMonth(shiftMonth(selectedMonth.value, offset))
+  void selectMonth(month)
 }
 
 function discardEdits(): void {
@@ -142,7 +147,7 @@ function validateHours(value: string): number | string {
 }
 
 async function saveTarget(row: EmployeeRow): Promise<void> {
-  if (row.saving || row.removing || monthView.value === null) {
+  if (row.saving || row.removing || isLoading.value || monthView.value === null) {
     return
   }
   const validatedHours = validateHours(row.draft)
@@ -181,7 +186,7 @@ async function saveTarget(row: EmployeeRow): Promise<void> {
 }
 
 async function removeTarget(row: EmployeeRow): Promise<void> {
-  if (row.saving || row.removing || monthView.value === null) {
+  if (row.saving || row.removing || isLoading.value || monthView.value === null) {
     return
   }
   const submittedDraft = row.draft
@@ -269,7 +274,7 @@ onMounted(() => loadMonth())
           <button
             type="button"
             class="save-target"
-            :disabled="row.saving"
+            :disabled="row.saving || row.removing || isLoading"
             @click="saveTarget(row)"
           >
             {{ row.saving ? 'Saving …' : 'Save' }}
@@ -278,7 +283,7 @@ onMounted(() => loadMonth())
             v-if="row.savedHours !== null"
             type="button"
             class="remove-target"
-            :disabled="row.removing || row.saving"
+            :disabled="row.removing || row.saving || isLoading"
             @click="removeTarget(row)"
           >
             {{ row.removing ? 'Removing …' : 'Remove target' }}

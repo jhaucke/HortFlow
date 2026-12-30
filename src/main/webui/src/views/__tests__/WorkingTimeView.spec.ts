@@ -520,4 +520,44 @@ describe('WorkingTimeView', () => {
     expect(wrapper.find('[role="status"]').exists()).toBe(false)
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
   })
+
+  it('disables old-row mutation controls while the next month is loading', async () => {
+    let resolveNextMonth: ((response: Response) => void) | undefined
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(jsonResponse(currentMonthView))
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveNextMonth = resolve
+        }),
+      )
+    const wrapper = mount(WorkingTimeView)
+    await flushPromises()
+
+    await wrapper.get('.next-month').trigger('click')
+    expect(wrapper.findAll('.save-target').every((button) => button.attributes('disabled') !== undefined)).toBe(true)
+    expect(wrapper.findAll('.remove-target').every((button) => button.attributes('disabled') !== undefined)).toBe(true)
+    expect(fetch).toHaveBeenCalledTimes(2)
+
+    await wrapper.findAll('.save-target')[0]!.trigger('click')
+    expect(fetch).toHaveBeenCalledTimes(2)
+    resolveNextMonth?.(jsonResponse({ ...currentMonthView, month: '2027-01' }))
+    await flushPromises()
+  })
+
+  it.each([
+    { month: '0001-01', selector: '.previous-month' },
+    { month: '9999-12', selector: '.next-month' },
+  ])('does not request an invalid month beyond $month', async ({ month, selector }) => {
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse({ ...currentMonthView, month }))
+    const wrapper = mount(WorkingTimeView)
+    await flushPromises()
+    vi.mocked(fetch).mockClear()
+
+    await wrapper.get(selector).trigger('click')
+    await flushPromises()
+
+    expect(fetch).not.toHaveBeenCalled()
+    expect(wrapper.get('[role="alert"]').text()).toBe('Enter a valid month in YYYY-MM format.')
+    expect((wrapper.get('#target-month').element as HTMLInputElement).value).toBe(month)
+  })
 })
