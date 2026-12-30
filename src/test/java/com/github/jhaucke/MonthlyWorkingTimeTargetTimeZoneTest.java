@@ -50,22 +50,7 @@ class MonthlyWorkingTimeTargetTimeZoneTest {
         @Override
         Clock clock() {
             Clock configuredClock = super.clock();
-            return new Clock() {
-                @Override
-                public ZoneId getZone() {
-                    return configuredClock.getZone();
-                }
-
-                @Override
-                public Clock withZone(ZoneId zone) {
-                    return Clock.fixed(MONTH_BOUNDARY, zone);
-                }
-
-                @Override
-                public Instant instant() {
-                    return MONTH_BOUNDARY;
-                }
-            };
+            return Clock.fixed(MONTH_BOUNDARY, configuredClock.getZone());
         }
     }
 
