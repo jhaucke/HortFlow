@@ -8,6 +8,14 @@ HortFlow supports after-school care staff planning, including the people eligibl
 A person who can be assigned work in after-school care. An **Employee** may also be a **Roster Coordinator**.
 _Avoid_: Staff member, user account
 
+**Employee Event**:
+An occurrence involving an **Employee** that could potentially affect the **Roster**. It is planning information, not a work assignment or a record of hours actually worked.
+_Avoid_: Event, absence, schedule
+
+**Employee Event Type**:
+The reason category of an **Employee Event**: vacation, sickness, sick child, training, appointment, compensatory time off, or other. It classifies the occurrence without determining whether it blocks roster planning.
+_Avoid_: Absence reason, availability status
+
 **Roster Coordinator**:
 An **Employee** responsible for maintaining the **Employee** records used for staff planning and for creating rosters. This is a responsibility, not a separate kind of person or a currently implemented access-control role.
 _Avoid_: Roster Creator, administrator
@@ -17,5 +25,5 @@ The agreed number of hours per week for an **Employee** in a specific calendar m
 _Avoid_: Monthly hours, monthly working hours, monthly roster, schedule
 
 **Roster**:
-The planned assignment of **Employees** to work. Roster creation and shift assignment are not part of the current Employee-administration use case.
-_Avoid_: Schedule, shift plan
+The planned assignment of **Employees** to work.
+_Avoid_: Schedule, shift plan, work schedule
