@@ -62,7 +62,7 @@ public class EmployeeEventResource {
     @Transactional
     public Response create(@Valid @NotNull EmployeeEventRequest request) {
         EmployeeEvent event = new EmployeeEvent();
-        apply(request, event);
+        updateEventFromRequest(request, event);
         event.persist();
         return Response.created(URI.create("/api/employee-events/" + event.id))
                 .entity(new EmployeeEventView(event))
@@ -81,7 +81,7 @@ public class EmployeeEventResource {
     public EmployeeEventView update(
             @PathParam("id") long id, @Valid @NotNull EmployeeEventRequest request) {
         EmployeeEvent event = findEvent(id);
-        apply(request, event);
+        updateEventFromRequest(request, event);
         return new EmployeeEventView(event);
     }
 
@@ -102,21 +102,26 @@ public class EmployeeEventResource {
     }
 
     private static LocalDate parseDate(String value) {
-        if (value == null || !value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
-            throw new BadRequestException();
-        }
         try {
-            LocalDate date = LocalDate.parse(value, ISO_DATE);
-            if (date.getYear() == 0) {
-                throw new BadRequestException();
-            }
-            return date;
+            return parseIsoDate(value);
         } catch (DateTimeParseException exception) {
             throw new BadRequestException(exception);
         }
     }
 
-    private static void apply(EmployeeEventRequest request, EmployeeEvent event) {
+    private static LocalDate parseIsoDate(String value) {
+        if (value == null || !value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+            throw new DateTimeParseException("Expected an ISO date in YYYY-MM-DD format",
+                    String.valueOf(value), 0);
+        }
+        LocalDate date = LocalDate.parse(value, ISO_DATE);
+        if (date.getYear() == 0) {
+            throw new DateTimeParseException("Year zero is not supported", value, 0);
+        }
+        return date;
+    }
+
+    private static void updateEventFromRequest(EmployeeEventRequest request, EmployeeEvent event) {
         Employee employee = Employee.findById(request.employeeId());
         if (employee == null) {
             throw new NotFoundException();
@@ -210,16 +215,8 @@ public class EmployeeEventResource {
                 return (LocalDate) context.handleUnexpectedToken(LocalDate.class, parser);
             }
             String value = parser.getText();
-            if (!value.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
-                return (LocalDate) context.handleWeirdStringValue(
-                        LocalDate.class, value, "Expected an ISO date in YYYY-MM-DD format");
-            }
             try {
-                LocalDate date = LocalDate.parse(value, ISO_DATE);
-                if (date.getYear() == 0) {
-                    throw new DateTimeParseException("Year zero is not supported", value, 0);
-                }
-                return date;
+                return parseIsoDate(value);
             } catch (DateTimeParseException exception) {
                 return (LocalDate) context.handleWeirdStringValue(
                         LocalDate.class, value, "Invalid ISO calendar date");

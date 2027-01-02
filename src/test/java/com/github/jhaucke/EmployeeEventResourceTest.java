@@ -137,13 +137,14 @@ class EmployeeEventResourceTest {
     void shouldListEveryEventOverlappingInclusiveRange() {
         long employeeId = createEmployee("Range", "Employee");
         long beforeId = createEvent(employeeId, "2032-01-01", "2032-01-09");
+        long endsOnFromId = createEvent(employeeId, "2032-01-08", "2032-01-10");
         long startsOnFromId = createEvent(employeeId, "2032-01-10", "2032-01-12");
         long spanningId = createEvent(employeeId, "2032-01-01", "2032-01-31");
         long insideId = createEvent(employeeId, "2032-01-13", "2032-01-14");
         long endsOnToId = createEvent(employeeId, "2032-01-18", "2032-01-20");
         long startsOnToId = createEvent(employeeId, "2032-01-20", "2032-01-22");
         long afterId = createEvent(employeeId, "2032-01-21", "2032-01-25");
-        Set<Long> createdIds = Set.of(beforeId, startsOnFromId, spanningId, insideId,
+        Set<Long> createdIds = Set.of(beforeId, endsOnFromId, startsOnFromId, spanningId, insideId,
                 endsOnToId, startsOnToId, afterId);
 
         List<Map<String, Object>> events = given()
@@ -156,8 +157,8 @@ class EmployeeEventResourceTest {
                 .map(event -> ((Number) event.get("id")).longValue())
                 .filter(createdIds::contains)
                 .collect(java.util.stream.Collectors.toSet());
-        assertEquals(Set.of(startsOnFromId, spanningId, insideId, endsOnToId, startsOnToId),
-                matchingIds);
+        assertEquals(Set.of(endsOnFromId, startsOnFromId, spanningId, insideId,
+                endsOnToId, startsOnToId), matchingIds);
     }
 
     @ParameterizedTest
@@ -292,12 +293,27 @@ class EmployeeEventResourceTest {
                         employeeId, currentMonth)
                 .then().statusCode(201);
 
+        Response combinedConflict = given()
+                .when().delete("/api/employees/{id}", employeeId)
+                .then().statusCode(409)
+                .extract().response();
+        assertTrue(combinedConflict.body().asString().isEmpty());
         given()
                 .when().delete("/api/employee-events/{id}", eventId)
                 .then().statusCode(204);
+        Response targetConflict = given()
+                .when().delete("/api/employees/{id}", employeeId)
+                .then().statusCode(409)
+                .extract().response();
+        assertTrue(targetConflict.body().asString().isEmpty());
+
+        given()
+                .when().delete("/api/employees/{id}/monthly-working-time-targets/{month}",
+                        employeeId, currentMonth)
+                .then().statusCode(204);
         given()
                 .when().delete("/api/employees/{id}", employeeId)
-                .then().statusCode(409);
+                .then().statusCode(204);
     }
 
     @Test
@@ -471,10 +487,12 @@ class EmployeeEventResourceTest {
     @Test
     void shouldReturnNotFoundForUnknownEventAndEmployeeIds() {
         long employeeId = createEmployee("Unknown", "Employee");
+        long eventId = createEvent(employeeId, "2027-04-01", "2027-04-01");
         String body = """
                 {"employeeId":%d,"type":"other","startDate":"2027-04-01",
                 "endDate":"2027-04-01","allDay":true}
                 """.formatted(employeeId);
+        String unknownEmployeeBody = body.replace(":" + employeeId, ":" + Long.MAX_VALUE);
 
         given()
                 .when().get("/api/employee-events/{id}", Long.MAX_VALUE)
@@ -488,9 +506,18 @@ class EmployeeEventResourceTest {
                 .then().statusCode(404);
         given()
                 .contentType(ContentType.JSON)
-                .body(body.replace(":" + employeeId, ":" + Long.MAX_VALUE))
+                .body(unknownEmployeeBody)
                 .when().post("/api/employee-events")
                 .then().statusCode(404);
+        given()
+                .contentType(ContentType.JSON)
+                .body(unknownEmployeeBody)
+                .when().put("/api/employee-events/{id}", eventId)
+                .then().statusCode(404);
+        given()
+                .when().get("/api/employee-events/{id}", eventId)
+                .then().statusCode(200)
+                .body("employeeId", equalTo((int) employeeId));
     }
 
     private static long createEvent(long employeeId, String startDate, String endDate) {
