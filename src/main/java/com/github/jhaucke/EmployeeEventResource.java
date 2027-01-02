@@ -52,7 +52,7 @@ public class EmployeeEventResource {
             throw new BadRequestException();
         }
         return EmployeeEvent.<EmployeeEvent>list(
-                        "startDate <= ?1 and endDate >= ?2", toDate, fromDate)
+                "startDate <= ?1 and endDate >= ?2", toDate, fromDate)
                 .stream()
                 .map(EmployeeEventView::new)
                 .toList();
@@ -139,22 +139,12 @@ public class EmployeeEventResource {
     public record EmployeeEventRequest(
             @NotNull Long employeeId,
             @NotNull EmployeeEvent.Type type,
-            @NotNull
-            @JsonDeserialize(using = StrictLocalDateDeserializer.class)
-            LocalDate startDate,
-            @NotNull
-            @JsonDeserialize(using = StrictLocalDateDeserializer.class)
-            LocalDate endDate,
-            @NotNull
-            @JsonDeserialize(using = StrictBooleanDeserializer.class)
-            Boolean allDay,
-            @JsonDeserialize(using = StrictLocalTimeDeserializer.class)
-            LocalTime startTime,
-            @JsonDeserialize(using = StrictLocalTimeDeserializer.class)
-            LocalTime endTime,
-            @Size(max = 1000)
-            @JsonDeserialize(using = StrictStringDeserializer.class)
-            String note) {
+            @NotNull @JsonDeserialize(using = StrictLocalDateDeserializer.class) LocalDate startDate,
+            @NotNull @JsonDeserialize(using = StrictLocalDateDeserializer.class) LocalDate endDate,
+            @NotNull @JsonDeserialize(using = StrictBooleanDeserializer.class) Boolean allDay,
+            @JsonDeserialize(using = StrictLocalTimeDeserializer.class) LocalTime startTime,
+            @JsonDeserialize(using = StrictLocalTimeDeserializer.class) LocalTime endTime,
+            @Size(max = 1000) @JsonDeserialize(using = StrictStringDeserializer.class) String note) {
 
         public EmployeeEventRequest {
             note = note == null || note.isBlank() ? null : note.trim();

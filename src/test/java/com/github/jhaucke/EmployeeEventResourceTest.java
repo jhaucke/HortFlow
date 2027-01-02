@@ -187,7 +187,7 @@ class EmployeeEventResourceTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "vacation", "sick", "sick_child", "training", "appointment",
-            "compensatory_time_off", "other"})
+            "compensatory_time_off", "other" })
     void shouldSupportEveryEmployeeEventType(String type) {
         long employeeId = createEmployee("Typed", "Employee");
 
